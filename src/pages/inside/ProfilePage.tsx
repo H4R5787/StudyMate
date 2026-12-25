@@ -1,527 +1,273 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  Camera,
-  Pencil,
-  X,
-  Lock,
-  Bell,
-  Settings,
-  LogOut,
-  Trash2,
-  ChevronRight,
-  ToggleLeft,
-  ToggleRight,
-} from 'lucide-react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useTheme } from '../../hooks/useTheme';
-import { AppHeader } from '../../components/AppHeader';
-import { BottomNav } from '../../components/BottomNav';
-import { NoticeModal } from '../../components/NoticeModal';
-import { StorageService } from '../../services/storage';
+import { Camera, Download, LogOut, Settings as SettingsIcon } from 'lucide-react';
+import { AppShell } from '@/components/AppShell';
+import { NoticeModal } from '@/components/NoticeModal';
+import { useStudy } from '@/context/StudyContext';
+import { StorageService } from '@/services/storage';
+import { ValidationUtils } from '@/utils/validation';
 
-export default function ProfilePage() {
+export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
-  const { colors } = useTheme();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const {
+    profile,
+    updateProfile,
+    streakDays,
+    totalFocusHours,
+    averageQuizScore,
+    activities,
+  } = useStudy();
 
-  const [editMode, setEditMode] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [image, setImage] = useState<string | null>(null);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [name, setName] = useState(profile.name);
+  const [email, setEmail] = useState(profile.email);
+  const [university, setUniversity] = useState(profile.university);
+  const [major, setMajor] = useState(profile.major);
+  const [graduationYear, setGraduationYear] = useState(profile.graduationYear);
+  const [bio, setBio] = useState(profile.bio);
+  const [notice, setNotice] = useState<{ title: string; message: string; onConfirm?: () => void; confirmLabel?: string; destructive?: boolean } | null>(null);
 
-  const [profileData, setProfileData] = useState({
-    name: 'Alex Johnson',
-    email: 'alex@studymate.ai',
-    bio: 'Computer Science & Physics student passionate about AI-driven learning.',
-    university: 'Stanford University',
-    major: 'Computer Science',
-    graduationYear: '2026',
-  });
+  const initials = (name || 'S')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
 
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-
-  const [notice, setNotice] = useState<{
-    title: string;
-    message: string;
-    actions?: { label: string; onClick: () => void; variant?: 'primary' | 'secondary' | 'danger' }[];
-  } | null>(null);
-
-  useEffect(() => {
-    StorageService.getProfile().then((prof) => {
-      setProfileData({
-        name: prof.name,
-        email: prof.email,
-        bio: prof.bio,
-        university: prof.university,
-        major: prof.major,
-        graduationYear: prof.graduationYear,
-      });
-      if (prof.avatarUri) {
-        setImage(prof.avatarUri);
-      }
-    });
-    StorageService.getSettings().then((s) => {
-      setNotificationsEnabled(s.notificationsEnabled);
-    });
-  }, []);
-
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 1_500_000) {
+      setNotice({
+        title: 'Image too large',
+        message: 'Please select an image smaller than 1.5 MB for local storage.',
+      });
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
-      if (dataUrl) {
-        setImage(dataUrl);
-        await StorageService.saveProfile({ avatarUri: dataUrl });
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateProfile({ avatarUri: reader.result });
       }
     };
     reader.readAsDataURL(file);
     e.target.value = '';
   };
 
-  const handleSave = async () => {
-    setLoading(true);
-    try {
-      await StorageService.saveProfile({
-        ...profileData,
-        avatarUri: image,
-      });
-      setEditMode(false);
-      setNotice({
-        title: 'Profile Updated',
-        message: 'Your profile information has been saved successfully.',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleUpdatePassword = () => {
-    if (!newPassword || newPassword.length < 6) {
-      setNotice({
-        title: 'Invalid Password',
-        message: 'Password must be at least 6 characters.',
-      });
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setNotice({ title: 'Name required', message: 'Please enter your display name.' });
       return;
     }
-    if (newPassword !== confirmPassword) {
-      setNotice({ title: 'Mismatch', message: 'Passwords do not match.' });
+    if (!ValidationUtils.validateEmail(email)) {
+      setNotice({ title: 'Invalid email', message: 'Please enter a valid email address.' });
       return;
     }
-    setShowPasswordModal(false);
-    setNewPassword('');
-    setConfirmPassword('');
-    setNotice({
-      title: 'Password Updated',
-      message: 'Your security credentials have been updated.',
+    updateProfile({
+      name: name.trim(),
+      email: email.trim(),
+      university: university.trim(),
+      major: major.trim(),
+      graduationYear: graduationYear.trim(),
+      bio: bio.trim(),
     });
+    setNotice({ title: 'Profile updated', message: 'Your academic profile changes have been saved.' });
   };
 
-  const confirmLogout = () => {
-    setNotice({
-      title: 'Log Out',
-      message: 'Are you sure you want to end your session?',
-      actions: [
-        { label: 'Cancel', onClick: () => setNotice(null), variant: 'secondary' },
-        {
-          label: 'Log Out',
-          onClick: () => {
-            setNotice(null);
-            navigate('/Auth/login', { replace: true });
-          },
-          variant: 'danger',
-        },
-      ],
-    });
+  const handleExport = () => {
+    const payload = StorageService.exportPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `studymate-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   };
 
-  const confirmDelete = () => {
-    setNotice({
-      title: 'Delete Account',
-      message:
-        'Are you sure? All study history, quiz scores, and saved sessions will be permanently erased.',
-      actions: [
-        { label: 'Cancel', onClick: () => setNotice(null), variant: 'secondary' },
-        {
-          label: 'Permanently Delete',
-          onClick: async () => {
-            await StorageService.clearAll();
-            setNotice(null);
-            navigate('/', { replace: true });
-          },
-          variant: 'danger',
-        },
-      ],
-    });
-  };
-
-  const toggleNotifications = () => {
-    const next = !notificationsEnabled;
-    setNotificationsEnabled(next);
-    StorageService.saveSettings({ notificationsEnabled: next });
-    setNotice({
-      title: 'Notifications',
-      message: `Study reminders are now ${next ? 'enabled' : 'disabled'}.`,
-    });
-  };
+  const quizCount = activities.filter((a) => a.kind === 'quiz').length;
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: colors.background }}>
-      <AppHeader
-        title="Student Profile"
-        subtitle="Manage personal & academic records"
-        rightAction={{
-          icon: editMode ? <X size={20} /> : <Pencil size={18} />,
-          onPress: () => setEditMode(!editMode),
-          label: editMode ? 'Cancel Edit' : 'Edit Profile',
-        }}
-      />
-
-      <main className="flex-1 px-5 pt-4 pb-[110px]">
-        <div className="max-w-[720px] w-full mx-auto flex flex-col gap-4">
-          {/* Avatar & Personal Info */}
-          <div
-            className="rounded-[20px] p-5 border"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <div className="flex flex-col items-center mb-5">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarChange}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => editMode && fileInputRef.current?.click()}
-                className={`relative mb-3 bg-transparent border-0 p-0 ${editMode ? 'cursor-pointer' : 'cursor-default'}`}
-                aria-label={editMode ? 'Upload avatar photo' : 'Profile avatar'}
-              >
-                <img
-                  src={image || '/images/icon.png'}
-                  alt={profileData.name}
-                  className="w-24 h-24 rounded-full object-cover"
-                />
-                {editMode && (
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center absolute bottom-0 right-0 border-2 border-white"
-                    style={{ backgroundColor: colors.primary }}
-                  >
-                    <Camera size={15} color="#ffffff" />
-                  </div>
-                )}
-              </button>
-              <div className="text-[20px] font-bold" style={{ color: colors.text }}>
-                {profileData.name}
-              </div>
-              <div className="text-[13px] mt-0.5" style={{ color: colors.secondaryText }}>
-                {profileData.email}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3.5">
-              <div>
-                <div className="text-[12px] font-semibold mb-1" style={{ color: colors.secondaryText }}>
-                  Full Name
-                </div>
-                {editMode ? (
-                  <input
-                    value={profileData.name}
-                    onChange={(e) => setProfileData({ ...profileData, name: e.target.value })}
-                    className="w-full h-[46px] rounded-[10px] border px-3 text-[14px] outline-none"
-                    style={{ color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }}
-                  />
-                ) : (
-                  <div className="text-[15px] font-medium" style={{ color: colors.text }}>
-                    {profileData.name}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <div className="text-[12px] font-semibold mb-1" style={{ color: colors.secondaryText }}>
-                  Email Address
-                </div>
-                {editMode ? (
-                  <input
-                    type="email"
-                    value={profileData.email}
-                    onChange={(e) => setProfileData({ ...profileData, email: e.target.value })}
-                    className="w-full h-[46px] rounded-[10px] border px-3 text-[14px] outline-none"
-                    style={{ color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }}
-                  />
-                ) : (
-                  <div className="text-[15px] font-medium" style={{ color: colors.text }}>
-                    {profileData.email}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <div className="text-[12px] font-semibold mb-1" style={{ color: colors.secondaryText }}>
-                  Bio
-                </div>
-                {editMode ? (
-                  <textarea
-                    rows={3}
-                    value={profileData.bio}
-                    onChange={(e) => setProfileData({ ...profileData, bio: e.target.value })}
-                    className="w-full rounded-[10px] border p-3 text-[14px] outline-none resize-y min-h-[70px]"
-                    style={{ color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }}
-                  />
-                ) : (
-                  <div className="text-[15px] font-medium" style={{ color: colors.text }}>
-                    {profileData.bio}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Academic Information */}
-          <div
-            className="rounded-[20px] p-5 border"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <h2 className="text-[16px] font-bold m-0 mb-4" style={{ color: colors.text }}>
-              Academic Information
-            </h2>
-
-            <div className="flex flex-col gap-3.5">
-              <div>
-                <div className="text-[12px] font-semibold mb-1" style={{ color: colors.secondaryText }}>
-                  University / Institution
-                </div>
-                {editMode ? (
-                  <input
-                    value={profileData.university}
-                    onChange={(e) => setProfileData({ ...profileData, university: e.target.value })}
-                    className="w-full h-[46px] rounded-[10px] border px-3 text-[14px] outline-none"
-                    style={{ color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }}
-                  />
-                ) : (
-                  <div className="text-[15px] font-medium" style={{ color: colors.text }}>
-                    {profileData.university}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <div className="text-[12px] font-semibold mb-1" style={{ color: colors.secondaryText }}>
-                  Major / Field of Study
-                </div>
-                {editMode ? (
-                  <input
-                    value={profileData.major}
-                    onChange={(e) => setProfileData({ ...profileData, major: e.target.value })}
-                    className="w-full h-[46px] rounded-[10px] border px-3 text-[14px] outline-none"
-                    style={{ color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }}
-                  />
-                ) : (
-                  <div className="text-[15px] font-medium" style={{ color: colors.text }}>
-                    {profileData.major}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <div className="text-[12px] font-semibold mb-1" style={{ color: colors.secondaryText }}>
-                  Graduation Year
-                </div>
-                {editMode ? (
-                  <input
-                    value={profileData.graduationYear}
-                    onChange={(e) => setProfileData({ ...profileData, graduationYear: e.target.value })}
-                    className="w-full h-[46px] rounded-[10px] border px-3 text-[14px] outline-none"
-                    style={{ color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }}
-                  />
-                ) : (
-                  <div className="text-[15px] font-medium" style={{ color: colors.text }}>
-                    {profileData.graduationYear}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Security & Preferences */}
-          <div
-            className="rounded-[20px] p-5 border"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <h2 className="text-[16px] font-bold m-0 mb-2" style={{ color: colors.text }}>
-              Security &amp; Preferences
-            </h2>
-
-            <button
-              type="button"
-              onClick={() => setShowPasswordModal(true)}
-              className="w-full flex items-center py-3.5 bg-transparent border-0 cursor-pointer text-left"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <Lock size={20} color={colors.primary} className="mr-3 shrink-0" />
-              <span className="flex-1 text-[14px] font-semibold" style={{ color: colors.text }}>
-                Change Password
-              </span>
-              <ChevronRight size={18} color={colors.secondaryText} />
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleNotifications}
-              className="w-full flex items-center py-3.5 bg-transparent border-0 cursor-pointer text-left"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <Bell size={20} color={colors.primary} className="mr-3 shrink-0" />
-              <span className="flex-1 text-[14px] font-semibold" style={{ color: colors.text }}>
-                Study Reminder Notifications
-              </span>
-              {notificationsEnabled ? (
-                <ToggleRight size={28} color={colors.primary} />
-              ) : (
-                <ToggleLeft size={28} color={colors.secondaryText} />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate('/settings')}
-              className="w-full flex items-center py-3.5 bg-transparent border-0 cursor-pointer text-left"
-            >
-              <Settings size={20} color={colors.primary} className="mr-3 shrink-0" />
-              <span className="flex-1 text-[14px] font-semibold" style={{ color: colors.text }}>
-                All App Settings
-              </span>
-              <ChevronRight size={18} color={colors.secondaryText} />
-            </button>
-          </div>
-
-          {editMode && (
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={loading}
-              className="w-full h-[52px] rounded-[14px] text-white text-[16px] font-bold border-0 cursor-pointer transition-opacity hover:opacity-90"
-              style={{ backgroundColor: colors.primary }}
-            >
-              {loading ? 'Saving...' : 'Save Profile Changes'}
-            </button>
-          )}
-
-          {/* Danger Zone */}
-          <div
-            className="rounded-[20px] p-5 border"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <button
-              type="button"
-              onClick={confirmLogout}
-              className="w-full flex items-center py-3.5 bg-transparent border-0 cursor-pointer text-left"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <LogOut size={20} color={colors.danger} className="mr-3 shrink-0" />
-              <span className="flex-1 text-[14px] font-semibold" style={{ color: colors.danger }}>
-                Log Out
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={confirmDelete}
-              className="w-full flex items-center py-3.5 bg-transparent border-0 cursor-pointer text-left"
-            >
-              <Trash2 size={20} color={colors.danger} className="mr-3 shrink-0" />
-              <span className="flex-1 text-[14px] font-semibold" style={{ color: colors.danger }}>
-                Delete Account &amp; Data
-              </span>
-            </button>
-          </div>
-        </div>
-      </main>
-
-      <BottomNav />
-
-      {/* Change Password Modal */}
-      {showPasswordModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-6"
-          style={{ backgroundColor: colors.overlay }}
+    <AppShell
+      title="Profile"
+      subtitle="Your academic identity and study milestones"
+      action={
+        <button
+          type="button"
+          onClick={() => navigate('/settings')}
+          aria-label="Open settings"
+          className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 sm:px-3.5 text-[13px] font-medium text-ink hover:bg-subtle transition-colors whitespace-nowrap"
         >
-          <div
-            className="max-w-[420px] w-full rounded-[20px] border p-6"
-            style={{ backgroundColor: colors.cardBackground, borderColor: colors.border }}
-          >
-            <h3 className="text-[18px] font-bold m-0 mb-1" style={{ color: colors.text }}>
-              Change Password
-            </h3>
-            <p className="text-[13px] m-0 mb-4" style={{ color: colors.secondaryText }}>
-              Enter a new password of at least 6 characters.
+          <SettingsIcon className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">Settings</span>
+        </button>
+      }
+    >
+      <div className="grid gap-8 lg:grid-cols-12 fade-in">
+        {/* Summary Column */}
+        <div className="lg:col-span-4 space-y-6">
+          <div className="rounded-2xl border border-line bg-surface p-6 text-center">
+            <div className="relative mx-auto w-24 h-24">
+              {profile.avatarUri ? (
+                <img
+                  src={profile.avatarUri}
+                  alt={profile.name}
+                  className="h-24 w-24 rounded-full border border-line object-cover"
+                />
+              ) : (
+                <div className="flex h-24 w-24 items-center justify-center rounded-full bg-accent-soft font-display text-[32px] font-semibold text-accent">
+                  {initials}
+                </div>
+              )}
+              <label
+                aria-label="Upload avatar"
+                className="absolute bottom-0 right-0 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs hover:bg-subtle transition-colors"
+              >
+                <Camera className="h-4 w-4" />
+                <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+              </label>
+            </div>
+
+            <h2 className="mt-4 font-display text-[22px] font-semibold text-ink">{profile.name}</h2>
+            <p className="text-[13.5px] text-muted">{profile.major || 'Student'}</p>
+            <p className="mt-0.5 text-[12.5px] text-faint">
+              {profile.university} · Class of {profile.graduationYear}
             </p>
-            <input
-              type="password"
-              placeholder="New password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full h-12 rounded-[10px] border px-3.5 text-[14px] mb-3 outline-none"
-              style={{ backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }}
-            />
-            <input
-              type="password"
-              placeholder="Confirm new password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full h-12 rounded-[10px] border px-3.5 text-[14px] mb-3 outline-none"
-              style={{ backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }}
-            />
-            <div className="flex justify-end gap-2.5 mt-2">
-              <button
-                type="button"
-                onClick={() => setShowPasswordModal(false)}
-                className="px-4 py-2.5 rounded-[10px] border text-[14px] font-semibold bg-transparent cursor-pointer"
-                style={{ borderColor: colors.border, color: colors.text }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleUpdatePassword}
-                className="px-5 py-2.5 rounded-[10px] border-0 text-[14px] font-semibold text-white cursor-pointer"
-                style={{ backgroundColor: colors.primary }}
-              >
-                Update
-              </button>
+
+            <div className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5">
+              <div>
+                <p className="font-mono text-[18px] font-semibold tabular-nums text-ink">{totalFocusHours}h</p>
+                <p className="text-[11.5px] text-faint">Logged</p>
+              </div>
+              <div>
+                <p className="font-mono text-[18px] font-semibold tabular-nums text-ink">{streakDays}d</p>
+                <p className="text-[11.5px] text-faint">Streak</p>
+              </div>
+              <div>
+                <p className="font-mono text-[18px] font-semibold tabular-nums text-ink">
+                  {averageQuizScore !== null ? `${averageQuizScore}%` : quizCount}
+                </p>
+                <p className="text-[11.5px] text-faint">{averageQuizScore !== null ? 'Quiz avg' : 'Quizzes'}</p>
+              </div>
             </div>
           </div>
+
+          <div className="rounded-2xl border border-line bg-surface p-4 space-y-1.5">
+            <button
+              type="button"
+              onClick={handleExport}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-medium text-ink hover:bg-subtle transition-colors"
+            >
+              <Download className="h-4 w-4 text-muted" />
+              Export study backup (JSON)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setNotice({
+                  title: 'Sign out?',
+                  message: 'Your study logs and preferences remain safely saved in this browser.',
+                  confirmLabel: 'Sign out',
+                  onConfirm: () => navigate('/Auth/login'),
+                })
+              }
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
+            >
+              <LogOut className="h-4 w-4" />
+              Sign out
+            </button>
+          </div>
         </div>
-      )}
+
+        {/* Editable Form Column */}
+        <form
+          onSubmit={handleSave}
+          className="lg:col-span-8 rounded-2xl border border-line bg-surface p-6 sm:p-8 space-y-6"
+        >
+          <div className="border-b border-line pb-4">
+            <h2 className="font-display text-[20px] font-semibold text-ink">Academic details</h2>
+            <p className="text-[13px] text-muted">Changes sync immediately across your workspace</p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="space-y-1.5 text-[13px] font-semibold text-ink">
+              Full name
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full rounded-lg border border-line bg-elevated px-3.5 py-2.5 text-[14px] font-normal text-ink focus:border-accent focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1.5 text-[13px] font-semibold text-ink">
+              Email address
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-lg border border-line bg-elevated px-3.5 py-2.5 text-[14px] font-normal text-ink focus:border-accent focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1.5 text-[13px] font-semibold text-ink">
+              Institution
+              <input
+                type="text"
+                value={university}
+                onChange={(e) => setUniversity(e.target.value)}
+                className="w-full rounded-lg border border-line bg-elevated px-3.5 py-2.5 text-[14px] font-normal text-ink focus:border-accent focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1.5 text-[13px] font-semibold text-ink">
+              Major / Field
+              <input
+                type="text"
+                value={major}
+                onChange={(e) => setMajor(e.target.value)}
+                className="w-full rounded-lg border border-line bg-elevated px-3.5 py-2.5 text-[14px] font-normal text-ink focus:border-accent focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1.5 text-[13px] font-semibold text-ink sm:col-span-2">
+              Graduation year
+              <input
+                type="text"
+                value={graduationYear}
+                onChange={(e) => setGraduationYear(e.target.value)}
+                className="w-full max-w-[180px] rounded-lg border border-line bg-elevated px-3.5 py-2.5 font-mono text-[14px] font-normal text-ink focus:border-accent focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1.5 text-[13px] font-semibold text-ink sm:col-span-2">
+              Study bio
+              <textarea
+                rows={3}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                className="w-full rounded-lg border border-line bg-elevated px-3.5 py-2.5 text-[14px] font-normal text-ink focus:border-accent focus:outline-none resize-none"
+              />
+            </label>
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              className="rounded-lg bg-accent px-5 py-2.5 text-[14px] font-medium text-accent-ink hover:bg-accent-hover transition-colors"
+            >
+              Save changes
+            </button>
+          </div>
+        </form>
+      </div>
 
       <NoticeModal
-        open={Boolean(notice)}
+        visible={Boolean(notice)}
         title={notice?.title || ''}
         message={notice?.message || ''}
-        actions={notice?.actions}
         onClose={() => setNotice(null)}
+        onConfirm={notice?.onConfirm}
+        confirmLabel={notice?.confirmLabel}
+        destructive={notice?.destructive}
       />
-    </div>
+    </AppShell>
   );
-}
+};

@@ -1,401 +1,350 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Clock,
-  Flame,
-  GraduationCap,
-  Settings,
-  CheckCircle2,
-  ChevronRight,
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  BarChart,
+  Area,
+  AreaChart,
   Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
 } from 'recharts';
-import { useTheme } from '../../hooks/useTheme';
-import { AppHeader } from '../../components/AppHeader';
-import { BottomNav } from '../../components/BottomNav';
-import { StorageService } from '../../services/storage';
-import { ValidationUtils } from '../../utils/validation';
+import { ArrowRight, Clock, Download, Flame, Trophy } from 'lucide-react';
+import { AppShell } from '@/components/AppShell';
+import { SubjectIconBadge } from '@/components/StudyIcons';
+import { useStudy } from '@/context/StudyContext';
+import { StorageService, getIsoDayOffset, getSubjectProgressSummary } from '@/services/storage';
+import { SUBJECT_LIST } from '@/services/studyData';
 
-interface SubjectStat {
-  name: string;
-  shortName: string;
-  time: number;
-  progress: number;
-  color: string;
-  grade: string;
-}
+type RangeKey = '7d' | '14d' | 'all';
 
-interface SessionRecord {
-  id: string;
-  routeId?: string;
-  subject: string;
-  duration: string;
-  date: string;
-  activityTitle: string;
-}
+export const ProgressPage: React.FC = () => {
+  const {
+    focusLogs,
+    activities,
+    completedTopics,
+    isDark,
+    streakDays,
+    weeklyFocusHours,
+    totalFocusHours,
+    averageQuizScore,
+  } = useStudy();
+  const [range, setRange] = useState<RangeKey>('7d');
 
-const DEFAULT_HISTORY: SessionRecord[] = [
-  { id: '1', routeId: '1', subject: 'Mathematics', activityTitle: 'Algebra & Equations Quiz', duration: '45 mins', date: '2026-09-27' },
-  { id: '2', routeId: '2', subject: 'Physics', activityTitle: 'Mechanics & Newton Laws', duration: '1h 30m', date: '2026-09-26' },
-  { id: '3', routeId: '3', subject: 'Chemistry', activityTitle: 'Stoichiometry & Molarity', duration: '30 mins', date: '2026-09-25' },
-  { id: '4', routeId: '4', subject: 'Biology', activityTitle: 'Cell Division & Mitosis', duration: '40 mins', date: '2026-09-24' },
-];
+  const chartSeries = useMemo(() => {
+    const days = range === '7d' ? 7 : range === '14d' ? 14 : 21;
+    const buckets: Array<{ iso: string; label: string; minutes: number }> = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const iso = getIsoDayOffset(i);
+      const dt = new Date(iso + 'T12:00:00');
+      const label =
+        days === 7
+          ? dt.toLocaleDateString('en-US', { weekday: 'short' })
+          : dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const minutes = focusLogs
+        .filter((l) => l.isoDate === iso)
+        .reduce((sum, l) => sum + l.minutes, 0);
+      buckets.push({ iso, label, minutes });
+    }
+    return buckets;
+  }, [focusLogs, range]);
 
-const SUBJECTS: SubjectStat[] = [
-  { name: 'Mathematics', shortName: 'Math', time: 45, progress: 0.75, color: '#4361ee', grade: 'A-' },
-  { name: 'Physics', shortName: 'Physics', time: 32, progress: 0.6, color: '#06d6a0', grade: 'B+' },
-  { name: 'Chemistry', shortName: 'Chem', time: 28, progress: 0.45, color: '#f72585', grade: 'B' },
-  { name: 'Biology', shortName: 'Biology', time: 18, progress: 0.3, color: '#ffb703', grade: 'B-' },
-];
+  const subjectChartData = useMemo(
+    () =>
+      SUBJECT_LIST.map((s) => {
+        const sum = getSubjectProgressSummary(s.key, completedTopics, focusLogs, activities);
+        return {
+          name: s.shortTitle,
+          fullName: s.title,
+          hours: sum.totalHours,
+          color: isDark ? s.accentDarkHex : s.accentHex,
+        };
+      }),
+    [completedTopics, focusLogs, activities, isDark]
+  );
 
-const STUDY_SERIES = {
-  week: [
-    { label: 'Mon', hours: 2.5 },
-    { label: 'Tue', hours: 4.0 },
-    { label: 'Wed', hours: 3.5 },
-    { label: 'Thu', hours: 5.0 },
-    { label: 'Fri', hours: 4.5 },
-    { label: 'Sat', hours: 6.0 },
-    { label: 'Sun', hours: 5.5 },
-  ],
-  month: [
-    { label: 'W1', hours: 3.2 },
-    { label: 'W2', hours: 4.5 },
-    { label: 'W3', hours: 5.0 },
-    { label: 'W4', hours: 4.2 },
-    { label: 'W5', hours: 6.1 },
-    { label: 'W6', hours: 5.5 },
-    { label: 'W7', hours: 4.8 },
-    { label: 'W8', hours: 3.9 },
-    { label: 'W9', hours: 6.2 },
-    { label: 'W10', hours: 5.0 },
-    { label: 'W11', hours: 4.7 },
-    { label: 'W12', hours: 5.8 },
-  ],
-  year: [
-    { label: 'Jan', hours: 18 },
-    { label: 'Mar', hours: 28 },
-    { label: 'May', hours: 35 },
-    { label: 'Jul', hours: 38 },
-    { label: 'Sep', hours: 36 },
-    { label: 'Nov', hours: 44 },
-  ],
-};
+  const handleExport = () => {
+    const payload = StorageService.exportPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `studymate-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
 
-export default function ProgressPage() {
-  const navigate = useNavigate();
-  const { isDark, colors } = useTheme();
-  const [timeRange, setTimeRange] = useState<'week' | 'month' | 'year'>('week');
-  const [history, setHistory] = useState<SessionRecord[]>(DEFAULT_HISTORY);
-
-  useEffect(() => {
-    StorageService.getActivities().then((stored) => {
-      if (stored && stored.length > 0) {
-        const storedRecords: SessionRecord[] = stored.map((s) => ({
-          id: s.id,
-          routeId: s.routeId,
-          subject: s.subject,
-          duration: s.duration,
-          date: s.date || 'Today',
-          activityTitle: s.title,
-        }));
-        setHistory([...storedRecords, ...DEFAULT_HISTORY]);
-      }
-    });
-  }, []);
-
-  const totalStudyHours =
-    timeRange === 'week' ? '31.0 hrs' : timeRange === 'month' ? '124.5 hrs' : '385.0 hrs';
-  const gridStroke = isDark ? '#1e293b' : '#f1f5f9';
+  const axisColor = isDark ? '#9aa2b1' : '#5a606c';
+  const gridColor = isDark ? '#232a38' : '#e4e1d8';
+  const accentStroke = isDark ? '#2cb39b' : '#0f6b5d';
+  const tooltipBg = isDark ? '#141821' : '#ffffff';
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: colors.background }}>
-      <AppHeader
-        title="Study Analytics"
-        subtitle="Performance metrics & time tracking"
-        rightAction={{
-          icon: <Settings size={20} />,
-          onPress: () => navigate('/settings'),
-          label: 'Settings',
-        }}
-      />
-
-      <main className="flex-1 px-5 pt-4 pb-[110px]">
-        <div className="max-w-[820px] w-full mx-auto">
-          {/* KPI Summary Cards */}
-          <div className="grid grid-cols-3 gap-3 mb-5">
-            <div
-              className="p-4 rounded-[16px] border flex flex-col items-center text-center"
-              style={{
-                backgroundColor: colors.cardBackground,
-                borderColor: colors.border,
-                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-              }}
-            >
-              <div
-                className="w-10 h-10 rounded-[12px] flex items-center justify-center mb-2"
-                style={{ backgroundColor: 'rgba(67, 97, 238, 0.12)', color: colors.primary }}
-              >
-                <Clock size={22} />
-              </div>
-              <div className="text-[18px] font-extrabold mb-0.5" style={{ color: colors.text }}>
-                {totalStudyHours}
-              </div>
-              <div className="text-[11px]" style={{ color: colors.secondaryText }}>
-                Total Focused Time
-              </div>
+    <AppShell
+      title="Progress"
+      subtitle="See how much you studied and which topics are finished"
+      action={
+        <button
+          type="button"
+          onClick={handleExport}
+          aria-label="Export progress"
+          className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 sm:px-3.5 text-[13px] font-medium text-ink hover:bg-subtle transition-colors whitespace-nowrap"
+        >
+          <Download className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">Save backup</span>
+        </button>
+      }
+    >
+      <div className="space-y-6 sm:space-y-8 fade-in min-w-0">
+        {/* Simple Stat Cards */}
+        <section className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+          <div className="rounded-xl border border-line bg-surface p-3.5 sm:p-5">
+            <div className="flex items-center gap-2 text-[12px] sm:text-[13px] font-medium text-muted">
+              <Clock className="h-4 w-4 text-accent shrink-0" />
+              <span className="truncate">All time</span>
             </div>
-
-            <div
-              className="p-4 rounded-[16px] border flex flex-col items-center text-center"
-              style={{
-                backgroundColor: colors.cardBackground,
-                borderColor: colors.border,
-                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-              }}
-            >
-              <div
-                className="w-10 h-10 rounded-[12px] flex items-center justify-center mb-2"
-                style={{ backgroundColor: 'rgba(245, 158, 11, 0.12)', color: '#f59e0b' }}
-              >
-                <Flame size={22} />
-              </div>
-              <div className="text-[18px] font-extrabold mb-0.5" style={{ color: colors.text }}>
-                14 Days
-              </div>
-              <div className="text-[11px]" style={{ color: colors.secondaryText }}>
-                Active Study Streak
-              </div>
-            </div>
-
-            <div
-              className="p-4 rounded-[16px] border flex flex-col items-center text-center"
-              style={{
-                backgroundColor: colors.cardBackground,
-                borderColor: colors.border,
-                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-              }}
-            >
-              <div
-                className="w-10 h-10 rounded-[12px] flex items-center justify-center mb-2"
-                style={{ backgroundColor: 'rgba(16, 185, 129, 0.12)', color: '#10b981' }}
-              >
-                <GraduationCap size={22} />
-              </div>
-              <div className="text-[18px] font-extrabold mb-0.5" style={{ color: colors.text }}>
-                82%
-              </div>
-              <div className="text-[11px]" style={{ color: colors.secondaryText }}>
-                Average Quiz Score
-              </div>
-            </div>
-          </div>
-
-          {/* Time Range Selector */}
-          <div
-            className="flex rounded-[12px] p-1 mb-5"
-            style={{ backgroundColor: colors.surface }}
-          >
-            {(['week', 'month', 'year'] as const).map((range) => (
-              <button
-                key={range}
-                type="button"
-                onClick={() => setTimeRange(range)}
-                className="flex-1 py-2 rounded-[9px] text-[12px] font-bold tracking-[0.5px] border-0 cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: timeRange === range ? colors.primary : 'transparent',
-                  color: timeRange === range ? '#ffffff' : colors.secondaryText,
-                }}
-              >
-                {range.toUpperCase()}
-              </button>
-            ))}
-          </div>
-
-          {/* Study Hours Trend Chart */}
-          <div
-            className="rounded-[18px] p-5 border mb-5"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <h2 className="text-[17px] font-bold m-0" style={{ color: colors.text }}>
-              Study Hours Distribution
-            </h2>
-            <p className="text-[13px] mt-0.5 mb-4 m-0" style={{ color: colors.secondaryText }}>
-              Time invested during the selected {timeRange}
+            <p className="mt-1.5 font-mono text-[24px] sm:text-[28px] font-semibold tabular-nums text-ink">
+              {totalFocusHours}
+              <span className="ml-1 font-sans text-[13px] font-normal text-faint">hrs</span>
             </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-3.5 sm:p-5">
+            <div className="flex items-center gap-2 text-[12px] sm:text-[13px] font-medium text-muted">
+              <Clock className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span className="truncate">This week</span>
+            </div>
+            <p className="mt-1.5 font-mono text-[24px] sm:text-[28px] font-semibold tabular-nums text-ink">
+              {weeklyFocusHours}
+              <span className="ml-1 font-sans text-[13px] font-normal text-faint">hrs</span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-3.5 sm:p-5">
+            <div className="flex items-center gap-2 text-[12px] sm:text-[13px] font-medium text-muted">
+              <Trophy className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="truncate">Quiz average</span>
+            </div>
+            <p className="mt-1.5 font-mono text-[24px] sm:text-[28px] font-semibold tabular-nums text-ink">
+              {averageQuizScore !== null ? `${averageQuizScore}%` : '—'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-3.5 sm:p-5">
+            <div className="flex items-center gap-2 text-[12px] sm:text-[13px] font-medium text-muted">
+              <Flame className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="truncate">Daily streak</span>
+            </div>
+            <p className="mt-1.5 font-mono text-[24px] sm:text-[28px] font-semibold tabular-nums text-ink">
+              {streakDays}
+              <span className="ml-1 font-sans text-[13px] font-normal text-faint">days</span>
+            </p>
+          </div>
+        </section>
 
-            <div className="w-full h-[220px]">
+        {/* Charts */}
+        <section className="grid gap-5 lg:grid-cols-12 min-w-0">
+          <div className="min-w-0 lg:col-span-7 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-[18px] sm:text-[19px] font-semibold text-ink">
+                  Daily study minutes
+                </h2>
+                <p className="text-[12.5px] text-muted">Minutes from your Study Timer</p>
+              </div>
+              <div className="flex rounded-lg border border-line bg-elevated p-0.5 text-[12px] font-medium">
+                {(['7d', '14d', 'all'] as RangeKey[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setRange(key)}
+                    className={`rounded-md px-2.5 py-1 transition-colors whitespace-nowrap ${
+                      range === key ? 'bg-surface text-ink shadow-xs' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {key === '7d' ? '7d' : key === '14d' ? '14d' : '21d'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="h-[220px] sm:h-[260px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={STUDY_SERIES[timeRange]} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
-                  <CartesianGrid stroke={gridStroke} vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: colors.secondaryText, fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: colors.secondaryText, fontSize: 12 }} axisLine={false} tickLine={false} unit="h" />
+                <AreaChart data={chartSeries} margin={{ top: 8, right: 6, left: -22, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="focusAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={accentStroke} stopOpacity={0.22} />
+                      <stop offset="95%" stopColor={accentStroke} stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: axisColor, fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: axisColor, fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: colors.cardBackground,
-                      borderColor: colors.border,
-                      borderRadius: 10,
-                      color: colors.text,
+                      backgroundColor: tooltipBg,
+                      borderColor: gridColor,
+                      borderRadius: '10px',
+                      fontSize: '13px',
                     }}
+                    formatter={(val) => [`${val} min`, 'Studied']}
                   />
-                  <Line
+                  <Area
                     type="monotone"
-                    dataKey="hours"
-                    stroke={colors.primary}
-                    strokeWidth={3}
-                    dot={{ r: 4, fill: colors.primary, strokeWidth: 2, stroke: colors.cardBackground }}
-                    activeDot={{ r: 6 }}
+                    dataKey="minutes"
+                    stroke={accentStroke}
+                    strokeWidth={2.2}
+                    fillOpacity={1}
+                    fill="url(#focusAreaGrad)"
                   />
-                </LineChart>
+                </AreaChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          {/* Subject Distribution Bar Chart */}
-          <div
-            className="rounded-[18px] p-5 border mb-5"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <h2 className="text-[17px] font-bold m-0" style={{ color: colors.text }}>
-              Subject Time Allocation
-            </h2>
-            <p className="text-[13px] mt-0.5 mb-4 m-0" style={{ color: colors.secondaryText }}>
-              Hours dedicated to each core course
-            </p>
+          <div className="min-w-0 lg:col-span-5 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+            <div className="mb-4">
+              <h2 className="font-display text-[18px] sm:text-[19px] font-semibold text-ink">
+                Hours per subject
+              </h2>
+              <p className="text-[12.5px] text-muted">Total time spent studying</p>
+            </div>
 
-            <div className="w-full h-[200px]">
+            <div className="h-[220px] sm:h-[260px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={SUBJECTS} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
-                  <CartesianGrid stroke={gridStroke} vertical={false} />
-                  <XAxis dataKey="shortName" tick={{ fill: colors.secondaryText, fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: colors.secondaryText, fontSize: 12 }} axisLine={false} tickLine={false} unit="h" />
+                <BarChart data={subjectChartData} margin={{ top: 8, right: 6, left: -22, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                  <XAxis dataKey="name" tick={{ fill: axisColor, fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: axisColor, fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: colors.cardBackground,
-                      borderColor: colors.border,
-                      borderRadius: 10,
-                      color: colors.text,
+                      backgroundColor: tooltipBg,
+                      borderColor: gridColor,
+                      borderRadius: '10px',
+                      fontSize: '13px',
                     }}
+                    formatter={(val) => [`${val} hrs`, 'Total']}
                   />
-                  <Bar dataKey="time" fill={colors.primary} radius={[8, 8, 0, 0]} maxBarSize={48} />
+                  <Bar dataKey="hours" radius={[6, 6, 0, 0]} maxBarSize={42}>
+                    {subjectChartData.map((entry, idx) => (
+                      <Cell key={idx} fill={entry.color} />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
+        </section>
 
-          {/* Subject Breakdown */}
-          <div className="mb-3">
-            <h2 className="text-[18px] font-bold m-0" style={{ color: colors.text }}>
-              Subject Breakdown
-            </h2>
-            <p className="text-[13px] mt-0.5 m-0" style={{ color: colors.secondaryText }}>
-              Tap to open syllabus &amp; notes
-            </p>
+        {/* Your Subjects: Mobile Card List + Desktop Table */}
+        <section className="rounded-2xl border border-line bg-surface overflow-hidden">
+          <div className="border-b border-line px-4 sm:px-6 py-4">
+            <h2 className="font-display text-[19px] font-semibold text-ink">Your Subjects</h2>
           </div>
 
-          <div className="flex flex-col gap-3 mb-4">
-            {SUBJECTS.map((item) => (
-              <button
-                key={item.name}
-                type="button"
-                onClick={() => navigate(`/inside/progress/${item.name}`)}
-                className="w-full text-left p-4 rounded-[16px] border cursor-pointer transition-opacity hover:opacity-85"
-                style={{ backgroundColor: colors.cardBackground, borderColor: colors.border }}
-              >
-                <div className="flex justify-between items-center mb-1.5">
-                  <span className="text-[16px] font-bold" style={{ color: colors.text }}>
-                    {item.name}
-                  </span>
-                  <span
-                    className="px-2 py-[3px] rounded-[6px] text-[12px] font-bold"
-                    style={{ backgroundColor: item.color + '20', color: item.color }}
-                  >
-                    {item.grade}
-                  </span>
-                </div>
-                <div className="text-[13px] mb-2.5" style={{ color: colors.secondaryText }}>
-                  {item.time} total study hours • {Math.round(item.progress * 100)}% complete
-                </div>
-                <div
-                  className="h-2 rounded-[4px] overflow-hidden"
-                  style={{ backgroundColor: colors.surface }}
-                >
-                  <div
-                    className="h-full rounded-[4px]"
-                    style={{ width: `${item.progress * 100}%`, backgroundColor: item.color }}
-                  />
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {/* Session History */}
-          <div
-            className="rounded-[18px] p-5 border mt-3"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <h2 className="text-[17px] font-bold m-0 mb-2" style={{ color: colors.text }}>
-              Recent Completed Sessions
-            </h2>
-            {history.map((session, index) => {
-              const isLast = index === history.length - 1;
+          {/* Mobile cards (no horizontal scroll needed!) */}
+          <div className="divide-y divide-line md:hidden">
+            {SUBJECT_LIST.map((subject) => {
+              const sum = getSubjectProgressSummary(subject.key, completedTopics, focusLogs, activities);
+              const accent = isDark ? subject.accentDarkHex : subject.accentHex;
               return (
-                <button
-                  key={session.id}
-                  type="button"
-                  onClick={() => navigate(`/inside/activity/${session.routeId || session.id}`)}
-                  className="w-full text-left flex items-center py-3.5 bg-transparent border-0 cursor-pointer transition-opacity hover:opacity-80"
-                  style={{ borderBottom: isLast ? 'none' : `1px solid ${colors.border}` }}
+                <Link
+                  key={subject.key}
+                  to={subject.progressPath}
+                  className="block p-4 hover:bg-elevated transition-colors space-y-2.5"
                 >
-                  <div
-                    className="w-[38px] h-[38px] rounded-[10px] flex items-center justify-center mr-3 shrink-0"
-                    style={{ backgroundColor: colors.surface, color: colors.primary }}
-                  >
-                    <CheckCircle2 size={20} />
-                  </div>
-                  <div className="flex-1 min-w-0 pr-2">
-                    <div className="text-[14px] font-semibold mb-0.5 truncate" style={{ color: colors.text }}>
-                      {session.activityTitle}
-                    </div>
-                    <div className="text-[12px]" style={{ color: colors.secondaryText }}>
-                      {session.subject} • {session.duration}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[12px]" style={{ color: colors.secondaryText }}>
-                      {ValidationUtils.formatDateShort(session.date)}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2.5 font-semibold text-ink">
+                      <SubjectIconBadge subject={subject.key} size="sm" />
+                      {subject.title}
                     </span>
-                    <ChevronRight size={16} color={colors.secondaryText} />
+                    <span className="font-mono text-[13px] font-semibold tabular-nums text-ink">
+                      {sum.progressPct}%
+                    </span>
                   </div>
-                </button>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${sum.progressPct}%`, backgroundColor: accent }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[12.5px] text-muted">
+                    <span>
+                      {sum.doneTopics}/{sum.totalTopics} topics · {sum.totalHours}h
+                    </span>
+                    <span>Quiz: {sum.avgScore !== null ? `${sum.avgScore}%` : '—'}</span>
+                  </div>
+                </Link>
               );
             })}
           </div>
-        </div>
-      </main>
 
-      <BottomNav />
-    </div>
+          {/* Desktop table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-line text-[12px] font-medium uppercase tracking-[0.06em] text-faint">
+                  <th className="px-6 py-3">Subject</th>
+                  <th className="px-6 py-3">Topics done</th>
+                  <th className="px-6 py-3">Progress</th>
+                  <th className="px-6 py-3 text-right">Quiz avg</th>
+                  <th className="px-6 py-3 text-right">Hours</th>
+                  <th className="px-6 py-3 text-right">Open</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line text-[14px]">
+                {SUBJECT_LIST.map((subject) => {
+                  const sum = getSubjectProgressSummary(subject.key, completedTopics, focusLogs, activities);
+                  const accent = isDark ? subject.accentDarkHex : subject.accentHex;
+                  return (
+                    <tr key={subject.key} className="hover:bg-elevated transition-colors">
+                      <td className="px-6 py-4 font-semibold text-ink">
+                        <span className="inline-flex items-center gap-2.5">
+                          <SubjectIconBadge subject={subject.key} size="sm" />
+                          {subject.title}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 font-mono tabular-nums text-muted">
+                        {sum.doneTopics}/{sum.totalTopics}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3 min-w-[140px]">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-subtle">
+                            <div
+                              className="h-full rounded-full transition-all duration-300"
+                              style={{ width: `${sum.progressPct}%`, backgroundColor: accent }}
+                            />
+                          </div>
+                          <span className="w-9 font-mono text-[12.5px] font-semibold tabular-nums text-ink">
+                            {sum.progressPct}%
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-right font-mono tabular-nums text-ink">
+                        {sum.avgScore !== null ? `${sum.avgScore}%` : '—'}
+                      </td>
+                      <td className="px-6 py-4 text-right font-mono tabular-nums text-ink">
+                        {sum.totalHours}h
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <Link
+                          to={subject.progressPath}
+                          className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:text-accent-hover whitespace-nowrap"
+                        >
+                          Open
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </AppShell>
   );
-}
+};

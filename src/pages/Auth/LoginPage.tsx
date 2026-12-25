@@ -1,237 +1,165 @@
 import React, { useState } from 'react';
-import { BookOpen, Mail, Lock, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { useNavigate } from 'react-router-dom';
-import { auth, isFirebaseConfigured } from '../../config/firebaseconfig';
-import { useTheme } from '../../hooks/useTheme';
-import { ValidationUtils } from '../../utils/validation';
-import { StorageService } from '../../services/storage';
+import { Eye, EyeOff, Moon, Sun } from 'lucide-react';
+import { BrandMark } from '@/components/BrandMark';
+import { SubjectImage } from '@/components/SubjectImage';
+import { NoticeModal } from '@/components/NoticeModal';
+import { auth, isFirebaseConfigured } from '@/config/firebaseconfig';
+import { useStudy } from '@/context/StudyContext';
+import { HERO_IMAGE } from '@/services/studyData';
+import { ValidationUtils } from '@/utils/validation';
 
-export default function LoginPage() {
+export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isDark, colors } = useTheme();
+  const { updateProfile, isDark, setTheme } = useStudy();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [emailFocus, setEmailFocus] = useState(false);
-  const [passwordFocus, setPasswordFocus] = useState(false);
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    const cleanEmail = email.trim();
-
-    if (!cleanEmail) {
-      setError('Please enter your email address');
+    if (!ValidationUtils.validateEmail(email)) {
+      setNotice({ title: 'Invalid email', message: 'Please enter a valid email address.' });
       return;
     }
-    if (!ValidationUtils.validateEmail(cleanEmail)) {
-      setError('Please enter a valid email address');
-      return;
-    }
-    const pwdCheck = ValidationUtils.validatePassword(password);
-    if (!pwdCheck.isValid) {
-      setError(pwdCheck.error || 'Invalid password');
+    if (!password) {
+      setNotice({ title: 'Password required', message: 'Please enter your password.' });
       return;
     }
 
     setLoading(true);
-
-    if (!isFirebaseConfigured || !auth) {
-      await StorageService.saveProfile({ email: cleanEmail });
-      setLoading(false);
-      navigate('/inside/Home', { replace: true });
-      return;
-    }
-
     try {
-      await signInWithEmailAndPassword(auth, cleanEmail, password);
-      await StorageService.saveProfile({ email: cleanEmail });
-      navigate('/inside/Home', { replace: true });
-    } catch (err: unknown) {
-      const firebaseErr = err as { code?: string; message?: string };
-      let message = 'Failed to sign in. Please check your credentials.';
-      if (firebaseErr?.code === 'auth/user-not-found') {
-        message = 'No account found with this email address.';
-      } else if (
-        firebaseErr?.code === 'auth/wrong-password' ||
-        firebaseErr?.code === 'auth/invalid-credential'
-      ) {
-        message = 'Incorrect password or email. Please try again.';
-      } else if (firebaseErr?.code === 'auth/too-many-requests') {
-        message = 'Too many failed attempts. Please try again later.';
-      } else if (firebaseErr?.code === 'auth/network-request-failed') {
-        message = 'Network connection failed. Please check your internet connection.';
-      } else if (firebaseErr?.message) {
-        message = firebaseErr.message.replace(/^Firebase:\s*/i, '');
+      if (isFirebaseConfigured && auth) {
+        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        updateProfile({ email: cred.user.email || email.trim() });
+      } else {
+        updateProfile({ email: email.trim() });
       }
-      setError(message);
+      navigate('/inside/Home');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to sign in. Please check your credentials.';
+      setNotice({ title: 'Sign in failed', message: msg });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleGuestDemo = async () => {
-    await StorageService.saveProfile({ email: 'guest@studymate.ai', name: 'Guest Scholar' });
-    navigate('/inside/Home', { replace: true });
-  };
-
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-6"
-      style={{ backgroundColor: colors.background }}
-    >
-      <div className="max-w-[440px] w-full mx-auto">
-        {/* Header */}
-        <div className="flex flex-col items-center mb-8">
-          <div
-            className="w-[72px] h-[72px] rounded-[20px] flex items-center justify-center mb-4"
-            style={{ backgroundColor: colors.primaryLight, color: colors.primary }}
+    <div className="grid min-h-screen bg-canvas text-ink lg:grid-cols-12">
+      <div className="flex flex-col justify-between p-6 sm:p-10 lg:col-span-6 lg:p-14">
+        <div className="flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2.5">
+            <BrandMark className="h-7 w-7" />
+            <span className="font-display text-[19px] font-semibold text-ink">StudyMate</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            aria-label="Toggle theme"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-muted hover:text-ink"
           >
-            <BookOpen size={36} />
-          </div>
-          <h1 className="text-[26px] font-extrabold mb-1.5 text-center m-0" style={{ color: colors.text }}>
-            Welcome Back
+            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+        </div>
+
+        <div className="mx-auto w-full max-w-md py-12">
+          <h1 className="font-display text-[36px] font-medium tracking-tight text-ink">
+            Welcome back
           </h1>
-          <p className="text-[14px] leading-5 text-center px-4 m-0" style={{ color: colors.secondaryText }}>
-            Sign in to continue your personalized learning journey
+          <p className="mt-2 text-[14.5px] text-muted">
+            Sign in to resume your study schedule, focus logs, and AI tutor threads.
+          </p>
+
+          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+            <div className="space-y-1.5">
+              <label htmlFor="login-email" className="text-[13px] font-semibold text-ink">
+                Email address
+              </label>
+              <input
+                id="login-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@university.edu"
+                className="w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-[14.5px] text-ink placeholder:text-faint focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="login-password" className="text-[13px] font-semibold text-ink">
+                  Password
+                </label>
+                <Link
+                  to="/Auth/forgot-password"
+                  className="text-[12.5px] font-medium text-accent hover:text-accent-hover"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="relative">
+                <input
+                  id="login-password"
+                  type={showPass ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full rounded-lg border border-line bg-surface px-3.5 pr-10 py-2.5 text-[14.5px] text-ink placeholder:text-faint focus:border-accent focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((s) => !s)}
+                  aria-label="Toggle password visibility"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-faint hover:text-ink"
+                >
+                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-lg bg-accent py-2.5 text-[14.5px] font-medium text-accent-ink hover:bg-accent-hover transition-colors disabled:opacity-60"
+            >
+              {loading ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+
+          <p className="mt-6 text-center text-[13.5px] text-muted">
+            New to StudyMate?{' '}
+            <Link to="/Auth/signup" className="font-medium text-accent hover:text-accent-hover">
+              Create an account
+            </Link>
           </p>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleLogin} className="mb-5">
-          <label className="block text-[13px] font-semibold mb-1.5" style={{ color: colors.text }}>
-            Email Address
-          </label>
-          <div
-            className="flex items-center rounded-[14px] px-3.5 mb-4 border-[1.5px] h-[52px]"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: emailFocus ? colors.primary : colors.border,
-            }}
-          >
-            <Mail
-              size={20}
-              className="mr-2.5 shrink-0"
-              color={emailFocus ? colors.primary : colors.placeholder}
-            />
-            <input
-              type="email"
-              placeholder="name@example.com"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (error) setError('');
-              }}
-              autoComplete="email"
-              onFocus={() => setEmailFocus(true)}
-              onBlur={() => setEmailFocus(false)}
-              className="flex-1 h-full text-[15px] bg-transparent border-0 outline-none"
-              style={{ color: colors.text }}
-            />
+        <p className="text-[12.5px] text-faint">StudyMate AI · Local-first study workspace</p>
+      </div>
+
+      <div className="hidden lg:block lg:col-span-6 p-6">
+        <div className="relative h-full overflow-hidden rounded-2xl border border-line">
+          <SubjectImage src={HERO_IMAGE} alt="Sunlit study desk" className="h-full w-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+          <div className="absolute bottom-8 left-8 right-8 text-white">
+            <p className="font-display text-[26px] font-medium leading-snug">
+              Consistent daily sprints beat last-minute cramming every time.
+            </p>
           </div>
-
-          <div className="flex justify-between items-center mb-1.5">
-            <label className="text-[13px] font-semibold" style={{ color: colors.text }}>
-              Password
-            </label>
-            <button
-              type="button"
-              onClick={() => navigate('/Auth/forgot-password')}
-              className="text-[13px] font-semibold bg-transparent border-0 p-0 cursor-pointer"
-              style={{ color: colors.primary }}
-            >
-              Forgot?
-            </button>
-          </div>
-          <div
-            className="flex items-center rounded-[14px] px-3.5 mb-4 border-[1.5px] h-[52px]"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: passwordFocus ? colors.primary : colors.border,
-            }}
-          >
-            <Lock
-              size={20}
-              className="mr-2.5 shrink-0"
-              color={passwordFocus ? colors.primary : colors.placeholder}
-            />
-            <input
-              type={showPassword ? 'text' : 'password'}
-              placeholder="Enter your password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (error) setError('');
-              }}
-              onFocus={() => setPasswordFocus(true)}
-              onBlur={() => setPasswordFocus(false)}
-              className="flex-1 h-full text-[15px] bg-transparent border-0 outline-none"
-              style={{ color: colors.text }}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="p-2 bg-transparent border-0 cursor-pointer"
-              style={{ color: colors.placeholder }}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-            >
-              {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-            </button>
-          </div>
-
-          {error && (
-            <div
-              className="p-3 rounded-[10px] flex items-center mb-4"
-              style={{ backgroundColor: isDark ? '#450a0a' : '#fef2f2' }}
-            >
-              <AlertCircle size={18} color={colors.danger} className="mr-2 shrink-0" />
-              <span className="text-[13px] leading-[18px]" style={{ color: colors.danger }}>
-                {error}
-              </span>
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full h-[52px] rounded-[14px] flex items-center justify-center text-white text-[16px] font-bold mt-1 mb-3 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{
-              backgroundColor: colors.primary,
-              boxShadow: '0 4px 10px rgba(67, 97, 238, 0.25)',
-            }}
-          >
-            {loading ? <Loader2 size={20} className="animate-spin" /> : 'Sign In'}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleGuestDemo}
-            className="w-full h-[48px] rounded-[14px] border flex items-center justify-center text-[14px] font-semibold cursor-pointer transition-opacity hover:opacity-85"
-            style={{
-              borderColor: colors.border,
-              backgroundColor: colors.cardBackground,
-              color: colors.secondaryText,
-            }}
-          >
-            Continue as Guest / Demo
-          </button>
-        </form>
-
-        <div className="flex justify-center items-center mt-4 text-[14px]">
-          <span style={{ color: colors.secondaryText }}>Don&apos;t have an account?&nbsp;</span>
-          <button
-            type="button"
-            onClick={() => navigate('/Auth/signup')}
-            className="font-bold bg-transparent border-0 p-0 cursor-pointer"
-            style={{ color: colors.primary }}
-          >
-            Sign Up
-          </button>
         </div>
       </div>
+
+      <NoticeModal
+        visible={Boolean(notice)}
+        title={notice?.title || ''}
+        message={notice?.message || ''}
+        onClose={() => setNotice(null)}
+      />
     </div>
   );
-}
+};

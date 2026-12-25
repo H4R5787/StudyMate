@@ -1,78 +1,79 @@
 import React from 'react';
-import { useTheme } from '../hooks/useTheme';
-
-interface NoticeAction {
-  label: string;
-  onClick: () => void;
-  variant?: 'primary' | 'secondary' | 'danger';
-}
+import { X } from 'lucide-react';
 
 interface NoticeModalProps {
-  open: boolean;
+  visible: boolean;
   title: string;
   message: string;
-  actions?: NoticeAction[];
   onClose: () => void;
+  confirmLabel?: string;
+  onConfirm?: () => void;
+  cancelLabel?: string;
+  destructive?: boolean;
 }
 
 export const NoticeModal: React.FC<NoticeModalProps> = ({
-  open,
+  visible,
   title,
   message,
-  actions,
   onClose,
+  confirmLabel = 'OK',
+  onConfirm,
+  cancelLabel = 'Cancel',
+  destructive = false,
 }) => {
-  const { colors } = useTheme();
-  if (!open) return null;
-
-  const buttons: NoticeAction[] = actions && actions.length > 0
-    ? actions
-    : [{ label: 'OK', onClick: onClose, variant: 'primary' }];
+  if (!visible) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-6"
-      style={{ backgroundColor: colors.overlay }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+      onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="notice-modal-title"
     >
       <div
-        className="max-w-[420px] w-full rounded-[20px] border p-6"
-        style={{
-          backgroundColor: colors.cardBackground,
-          borderColor: colors.border,
-          boxShadow: '0 10px 30px rgba(0, 0, 0, 0.18)',
-        }}
+        className="w-full max-w-md rounded-xl border border-line bg-surface p-6 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
       >
-        <h3 id="notice-modal-title" className="text-[18px] font-bold m-0 mb-1.5" style={{ color: colors.text }}>
-          {title}
-        </h3>
-        <p className="text-[13px] leading-[19px] m-0 mb-5" style={{ color: colors.secondaryText }}>
-          {message}
-        </p>
+        <div className="mb-3 flex items-start justify-between gap-4">
+          <h3 id="notice-modal-title" className="font-display text-xl font-semibold text-ink">
+            {title}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="rounded-lg p-1 text-muted hover:bg-subtle hover:text-ink transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="mb-6 text-sm leading-relaxed text-muted whitespace-pre-line">{message}</p>
         <div className="flex justify-end gap-2.5">
-          {buttons.map((btn, idx) => {
-            const isPrimary = btn.variant === 'primary' || (!btn.variant && idx === buttons.length - 1);
-            const isDanger = btn.variant === 'danger';
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={btn.onClick}
-                className="px-4 py-2.5 rounded-[10px] text-[14px] font-semibold cursor-pointer transition-opacity hover:opacity-90 border"
-                style={
-                  isDanger
-                    ? { backgroundColor: colors.danger, borderColor: colors.danger, color: '#ffffff' }
-                    : isPrimary
-                    ? { backgroundColor: colors.primary, borderColor: colors.primary, color: '#ffffff' }
-                    : { backgroundColor: 'transparent', borderColor: colors.border, color: colors.text }
-                }
-              >
-                {btn.label}
-              </button>
-            );
-          })}
+          {onConfirm && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-line bg-elevated px-4 py-2 text-sm font-medium text-ink hover:bg-subtle transition-colors"
+            >
+              {cancelLabel}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (onConfirm) onConfirm();
+              onClose();
+            }}
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              destructive
+                ? 'bg-rose-600 text-white hover:bg-rose-700'
+                : 'bg-accent text-accent-ink hover:bg-accent-hover'
+            }`}
+          >
+            {confirmLabel}
+          </button>
         </div>
       </div>
     </div>

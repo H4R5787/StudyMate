@@ -1,266 +1,204 @@
 import React from 'react';
-import { CheckCircle2, Circle, Sparkles, ArrowRightCircle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { Colors } from '../constants/theme';
-import { useTheme } from '../hooks/useTheme';
-import { AppHeader } from './AppHeader';
+import { Link } from 'react-router-dom';
+import { Check, MessageSquareText, Play } from 'lucide-react';
+import { AppShell } from '@/components/AppShell';
+import { SubjectIconBadge, getActivityKindMeta } from '@/components/StudyIcons';
+import { SubjectImage } from '@/components/SubjectImage';
+import { useStudy } from '@/context/StudyContext';
+import { getSubjectProgressSummary } from '@/services/storage';
+import { SUBJECTS, SubjectKey } from '@/services/studyData';
 
-export interface SubjectProgressConfig {
-  subjectName: string;
-  themeColor: string;
-  overallProgress: number;
-  studyTime: string;
-  grade: string;
-  weeklyProgress: { day: string; hours: number }[];
-  syllabusTopics: { title: string; completed: boolean; hours: string }[];
-  recommendedActivities: { id: string; title: string; duration: string; type: string }[];
+interface SubjectProgressViewProps {
+  subjectKey: SubjectKey;
 }
 
-export const SubjectProgressView: React.FC<{ config: SubjectProgressConfig }> = ({ config }) => {
-  const navigate = useNavigate();
-  const { colors } = useTheme();
-  const maxHours = Math.max(...config.weeklyProgress.map((d) => d.hours), 1);
+export const SubjectProgressView: React.FC<SubjectProgressViewProps> = ({ subjectKey }) => {
+  const subject = SUBJECTS[subjectKey];
+  const { completedTopics, toggleSyllabusTopic, focusLogs, activities, isDark } = useStudy();
+  const summary = getSubjectProgressSummary(subjectKey, completedTopics, focusLogs, activities);
+  const accent = isDark ? subject.accentDarkHex : subject.accentHex;
+
+  const subjectActivities = activities.filter((a) => a.subject === subjectKey).slice(0, 6);
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: colors.background }}>
-      <AppHeader
-        title={`${config.subjectName} Progress`}
-        subtitle={`${config.studyTime} total time invested`}
-      />
+    <AppShell
+      title={subject.title}
+      subtitle={subject.subtitle}
+      backTo="/inside/progress"
+      action={
+        <Link
+          to={subject.activityPath}
+          className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-lg bg-accent px-2.5 sm:px-3.5 text-[12.5px] sm:text-[13px] font-medium text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap"
+        >
+          <Play className="h-3.5 w-3.5 shrink-0" />
+          <span>{subject.activityType === 'Quiz' ? 'Quiz' : 'Lesson'}</span>
+        </Link>
+      }
+    >
+      <div className="space-y-6 sm:space-y-8 fade-in min-w-0">
+        {/* Hero Banner */}
+        <section className="grid overflow-hidden rounded-2xl border border-line bg-surface md:grid-cols-12">
+          <div className="md:col-span-5 aspect-[16/10] md:aspect-auto bg-subtle">
+            <SubjectImage
+              src={subject.image}
+              alt={subject.title}
+              accentHex={accent}
+              className="h-full w-full object-cover"
+            />
+          </div>
+          <div className="md:col-span-7 flex flex-col justify-between p-5 sm:p-7 gap-5 min-w-0">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <SubjectIconBadge subject={subject.key} size="sm" />
+                <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-faint">
+                  Topics Finished
+                </p>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-baseline gap-2.5">
+                <span className="font-mono text-[38px] sm:text-[44px] font-semibold leading-none tabular-nums text-ink">
+                  {summary.progressPct}%
+                </span>
+                <span className="text-[14px] text-muted">
+                  {summary.doneTopics} of {summary.totalTopics} topics done
+                </span>
+              </div>
+              <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-subtle">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{ width: `${summary.progressPct}%`, backgroundColor: accent }}
+                />
+              </div>
+            </div>
 
-      <main className="flex-1 px-5 pt-4 pb-10">
-        <div className="max-w-[760px] w-full mx-auto flex flex-col gap-4">
-          {/* Overview Metric Banner */}
-          <div
-            className="rounded-[20px] p-5 border flex items-center"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <div className="mr-5">
-              <div
-                className="w-[110px] h-[110px] rounded-full border-[6px] flex flex-col items-center justify-center"
-                style={{
-                  borderColor: config.themeColor + '40',
-                  backgroundColor: colors.surface,
-                }}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-line pt-4 text-[13.5px]">
+              <div className="flex items-center gap-6">
+                <div>
+                  <p className="text-[12px] text-faint">Hours</p>
+                  <p className="font-mono font-semibold tabular-nums text-ink">{summary.totalHours}h</p>
+                </div>
+                <div>
+                  <p className="text-[12px] text-faint">Quiz avg</p>
+                  <p className="font-mono font-semibold tabular-nums text-ink">
+                    {summary.avgScore !== null ? `${summary.avgScore}%` : '—'}
+                  </p>
+                </div>
+              </div>
+              <Link
+                to={`/inside/ai-pages?subject=${encodeURIComponent(subject.title)}&prompt=${encodeURIComponent(
+                  `Give me a simple study plan for ${subject.title}`
+                )}`}
+                className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-accent hover:text-accent-hover transition-colors whitespace-nowrap"
               >
-                <span className="text-[26px] font-extrabold leading-none" style={{ color: colors.text }}>
-                  {config.overallProgress}%
-                </span>
-                <span
-                  className="text-[11px] font-bold uppercase mt-1"
-                  style={{ color: config.themeColor }}
-                >
-                  Mastery
-                </span>
-              </div>
-            </div>
-
-            <div className="flex-1 flex flex-col gap-2.5">
-              <div>
-                <div
-                  className="text-[11px] font-semibold uppercase tracking-[0.4px]"
-                  style={{ color: colors.secondaryText }}
-                >
-                  Current Grade
-                </div>
-                <div className="text-[16px] font-bold mt-0.5" style={{ color: config.themeColor }}>
-                  {config.grade}
-                </div>
-              </div>
-
-              <div>
-                <div
-                  className="text-[11px] font-semibold uppercase tracking-[0.4px]"
-                  style={{ color: colors.secondaryText }}
-                >
-                  Total Hours
-                </div>
-                <div className="text-[16px] font-bold mt-0.5" style={{ color: colors.text }}>
-                  {config.studyTime}
-                </div>
-              </div>
-
-              <div>
-                <div
-                  className="text-[11px] font-semibold uppercase tracking-[0.4px]"
-                  style={{ color: colors.secondaryText }}
-                >
-                  Target Exam
-                </div>
-                <div className="text-[16px] font-bold mt-0.5" style={{ color: colors.text }}>
-                  Finals 2026
-                </div>
-              </div>
+                <MessageSquareText className="h-4 w-4 shrink-0" />
+                Ask AI Tutor about {subject.shortTitle}
+              </Link>
             </div>
           </div>
+        </section>
 
-          {/* Weekly Progress Bar Chart */}
-          <div
-            className="rounded-[18px] p-5 border"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <h2 className="text-[17px] font-bold m-0" style={{ color: colors.text }}>
-              Weekly Study Hours
-            </h2>
-            <p className="text-[13px] mt-0.5 mb-4 m-0" style={{ color: colors.secondaryText }}>
-              Daily focus breakdown over the past 7 days
-            </p>
-
-            <div className="flex justify-between items-end h-[160px] pt-2.5">
-              {config.weeklyProgress.map((item, index) => {
-                const barHeight = Math.max(12, (item.hours / maxHours) * 110);
+        {/* Topics Checklist + Formulas */}
+        <section className="grid gap-5 lg:grid-cols-12 min-w-0">
+          <div className="min-w-0 lg:col-span-7 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+            <div className="mb-3 pb-3 border-b border-line">
+              <h2 className="font-display text-[19px] sm:text-[20px] font-semibold text-ink">
+                Topics Checklist
+              </h2>
+              <p className="text-[13px] text-muted">
+                Tap a topic to mark it done
+              </p>
+            </div>
+            <div className="divide-y divide-line">
+              {subject.syllabus.map((topic, idx) => {
+                const done = Boolean(completedTopics[topic.id]);
                 return (
-                  <div key={index} className="flex flex-col items-center flex-1">
+                  <button
+                    key={topic.id}
+                    type="button"
+                    onClick={() => toggleSyllabusTopic(topic.id)}
+                    className="flex w-full items-start gap-3 py-3.5 text-left hover:bg-elevated/60 px-2 -mx-2 rounded-lg transition-colors"
+                  >
                     <span
-                      className="text-[10px] font-semibold mb-1"
-                      style={{ color: colors.secondaryText }}
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                        done ? 'border-accent bg-accent text-accent-ink' : 'border-line-strong'
+                      }`}
                     >
-                      {item.hours > 0 ? `${item.hours}h` : '-'}
+                      {done && <Check className="h-3.5 w-3.5" />}
                     </span>
-                    <div
-                      className="w-6 h-[110px] rounded-[8px] flex flex-col justify-end overflow-hidden"
-                      style={{ backgroundColor: colors.surface }}
-                    >
-                      <div
-                        className="w-full rounded-[8px] transition-all duration-300"
-                        style={{
-                          height: `${barHeight}px`,
-                          backgroundColor: item.hours > 0 ? config.themeColor : 'transparent',
-                        }}
-                      />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p
+                          className={`break-words text-[14.5px] font-semibold ${
+                            done ? 'text-muted line-through' : 'text-ink'
+                          }`}
+                        >
+                          {idx + 1}. {topic.title}
+                        </p>
+                        <span className="shrink-0 font-mono text-[12px] text-faint tabular-nums">
+                          {topic.estimatedMinutes}m
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[13px] text-muted">{topic.summary}</p>
                     </div>
-                    <span className="text-[12px] font-semibold mt-1.5" style={{ color: colors.text }}>
-                      {item.day}
-                    </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Syllabus Curriculum Checklist */}
-          <div
-            className="rounded-[18px] p-5 border"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <h2 className="text-[17px] font-bold m-0" style={{ color: colors.text }}>
-              Curriculum & Milestones
-            </h2>
-            <p className="text-[13px] mt-0.5 mb-4 m-0" style={{ color: colors.secondaryText }}>
-              Track completed units and upcoming topics
-            </p>
-
-            <div className="mt-1">
-              {config.syllabusTopics.map((topic, i) => {
-                const isLast = i === config.syllabusTopics.length - 1;
-                return (
-                  <div
-                    key={i}
-                    className="flex items-center py-3"
-                    style={{
-                      borderBottom: isLast ? 'none' : `1px solid ${colors.border}`,
-                    }}
-                  >
-                    <div className="mr-3 shrink-0">
-                      {topic.completed ? (
-                        <CheckCircle2 size={22} color={Colors.light.success} />
-                      ) : (
-                        <Circle size={22} color={colors.placeholder} />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0 pr-2">
-                      <div
-                        className="text-[14px] font-semibold"
-                        style={{
-                          color: colors.text,
-                          textDecoration: topic.completed ? 'line-through' : 'none',
-                          opacity: topic.completed ? 0.7 : 1,
-                        }}
-                      >
-                        {topic.title}
-                      </div>
-                      <div className="text-[12px] mt-0.5" style={{ color: colors.secondaryText }}>
-                        {topic.hours} estimated study
-                      </div>
-                    </div>
-                    <span
-                      className="px-2.5 py-1 rounded-[12px] text-[11px] font-bold shrink-0"
-                      style={{
-                        backgroundColor: topic.completed
-                          ? 'rgba(16, 185, 129, 0.12)'
-                          : colors.surface,
-                        color: topic.completed ? Colors.light.success : colors.secondaryText,
-                      }}
-                    >
-                      {topic.completed ? 'Done' : 'Upcoming'}
-                    </span>
+          <div className="min-w-0 lg:col-span-5 space-y-5">
+            <div className="rounded-2xl border border-line bg-surface p-4 sm:p-6">
+              <h2 className="font-display text-[18px] sm:text-[19px] font-semibold text-ink mb-3">
+                Key Formulas
+              </h2>
+              <div className="divide-y divide-line">
+                {subject.formulas.map((f) => (
+                  <div key={f.name} className="py-3 first:pt-0 last:pb-0">
+                    <p className="text-[12.5px] font-semibold text-muted">{f.name}</p>
+                    <p className="mt-0.5 break-words font-mono text-[13.5px] font-medium text-ink">
+                      {f.formula}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-faint">{f.note}</p>
                   </div>
-                );
-              })}
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-line bg-surface p-4 sm:p-6">
+              <h2 className="font-display text-[18px] sm:text-[19px] font-semibold text-ink mb-3">
+                Recent {subject.shortTitle} Activity
+              </h2>
+              {subjectActivities.length === 0 ? (
+                <p className="text-[13.5px] text-muted py-2">
+                  Finish a {subject.activityType === 'Quiz' ? 'quiz' : 'lesson'} or study timer to see it here.
+                </p>
+              ) : (
+                <div className="divide-y divide-line">
+                  {subjectActivities.map((act) => {
+                    const meta = getActivityKindMeta(act.kind);
+                    const Icon = meta.icon;
+                    return (
+                      <div key={act.id} className="flex items-center justify-between gap-2 py-2.5 text-[13.5px]">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${meta.colorClass}`}>
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-ink">{act.title}</p>
+                            <p className="text-[12px] text-faint">{act.date} · {act.duration}</p>
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-mono text-[12.5px] font-semibold tabular-nums text-ink">
+                          {act.score}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
-
-          {/* Recommended Practice Activities */}
-          <div
-            className="rounded-[18px] p-5 border"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <h2 className="text-[17px] font-bold m-0" style={{ color: colors.text }}>
-              Recommended Practice
-            </h2>
-            <p className="text-[13px] mt-0.5 mb-4 m-0" style={{ color: colors.secondaryText }}>
-              Interactive quizzes and reading material for this course
-            </p>
-
-            <div className="flex flex-col gap-2.5">
-              {config.recommendedActivities.map((act) => (
-                <button
-                  key={act.id}
-                  type="button"
-                  onClick={() => navigate(`/inside/activity/${act.id}`)}
-                  className="w-full text-left flex items-center p-3.5 rounded-[14px] border gap-3 cursor-pointer transition-opacity hover:opacity-85"
-                  style={{
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  }}
-                >
-                  <div
-                    className="w-[38px] h-[38px] rounded-[10px] flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: config.themeColor + '20' }}
-                  >
-                    <Sparkles size={18} color={config.themeColor} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[14px] font-semibold mb-0.5" style={{ color: colors.text }}>
-                      {act.title}
-                    </div>
-                    <div className="text-[12px]" style={{ color: colors.secondaryText }}>
-                      {act.type} • {act.duration}
-                    </div>
-                  </div>
-                  <ArrowRightCircle size={24} color={config.themeColor} className="shrink-0" />
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </main>
-    </div>
+        </section>
+      </div>
+    </AppShell>
   );
 };

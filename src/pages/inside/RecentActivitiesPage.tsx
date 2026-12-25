@@ -1,227 +1,171 @@
-import React, { useState, useEffect } from 'react';
-import { GraduationCap, ArrowRight, Inbox } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { useTheme } from '../../hooks/useTheme';
-import { AppHeader } from '../../components/AppHeader';
-import { StorageService } from '../../services/storage';
-import { ValidationUtils } from '../../utils/validation';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Search, Trash2 } from 'lucide-react';
+import { AppShell } from '@/components/AppShell';
+import { getActivityKindMeta } from '@/components/StudyIcons';
+import { useStudy } from '@/context/StudyContext';
+import { SUBJECT_LIST } from '@/services/studyData';
 
-interface ActivityItem {
-  id: string;
-  routeId: string;
-  title: string;
-  duration: string;
-  type: string;
-  score?: string;
-  status: 'completed' | 'in_progress';
-}
+export const RecentActivitiesPage: React.FC = () => {
+  const { activities, deleteActivity } = useStudy();
+  const [search, setSearch] = useState('');
+  const [subjectFilter, setSubjectFilter] = useState<string>('All');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
-interface ActivitySection {
-  date: string;
-  data: ActivityItem[];
-}
-
-const DEFAULT_ACTIVITIES: ActivitySection[] = [
-  {
-    date: 'Today',
-    data: [
-      { id: '1', routeId: '1', title: 'Mathematics Mastery Quiz', duration: '15 mins', type: 'Mathematics', score: '5/5', status: 'completed' },
-      { id: '2', routeId: '2', title: 'Physics Mechanics: Chapter 2', duration: '35 mins', type: 'Physics', score: '100%', status: 'completed' },
-    ],
-  },
-  {
-    date: 'Yesterday',
-    data: [
-      { id: '3', routeId: '3', title: 'Chemistry Stoichiometry Drill', duration: '20 mins', type: 'Chemistry', score: '4/5', status: 'completed' },
-      { id: '4', routeId: '4', title: 'Cell Biology & Mitosis Test', duration: '25 mins', type: 'Biology', score: '5/5', status: 'completed' },
-    ],
-  },
-  {
-    date: '3 Days Ago',
-    data: [
-      { id: '5', routeId: '1', title: 'Calculus Derivatives & Integrals', duration: '30 mins', type: 'Mathematics', score: '4/5', status: 'completed' },
-      { id: '6', routeId: '3', title: 'Organic Chemistry & Bonding', duration: '25 mins', type: 'Chemistry', score: '3/5', status: 'completed' },
-    ],
-  },
-];
-
-const FILTERS = [
-  { id: 'all', label: 'All Courses' },
-  { id: 'Mathematics', label: 'Math' },
-  { id: 'Physics', label: 'Physics' },
-  { id: 'Chemistry', label: 'Chemistry' },
-  { id: 'Biology', label: 'Biology' },
-];
-
-export default function RecentActivitiesPage() {
-  const navigate = useNavigate();
-  const { colors } = useTheme();
-  const [sections, setSections] = useState<ActivitySection[]>(DEFAULT_ACTIVITIES);
-  const [selectedFilter, setSelectedFilter] = useState('all');
-
-  useEffect(() => {
-    StorageService.getActivities().then((stored) => {
-      if (stored && stored.length > 0) {
-        const storedItems: ActivityItem[] = stored.map((s) => ({
-          id: s.id,
-          routeId: s.routeId,
-          title: s.title,
-          duration: s.duration,
-          type: s.subject,
-          score: s.score,
-          status: 'completed',
-        }));
-        setSections([
-          { date: 'Recently Completed', data: storedItems },
-          ...DEFAULT_ACTIVITIES,
-        ]);
-      }
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return activities.filter((act) => {
+      const matchesSubject = subjectFilter === 'All' || act.subject === subjectFilter;
+      const matchesQuery =
+        !q ||
+        act.title.toLowerCase().includes(q) ||
+        act.subject.toLowerCase().includes(q) ||
+        act.score.toLowerCase().includes(q);
+      return matchesSubject && matchesQuery;
     });
-  }, []);
-
-  const getSubjectColor = (type: string) => {
-    switch (type) {
-      case 'Mathematics':
-        return '#4361ee';
-      case 'Physics':
-        return '#06d6a0';
-      case 'Chemistry':
-        return '#f72585';
-      case 'Biology':
-        return '#ffb703';
-      default:
-        return colors.primary;
-    }
-  };
-
-  const filteredSections = sections
-    .map((section) => ({
-      ...section,
-      data: section.data.filter(
-        (item) => selectedFilter === 'all' || item.type === selectedFilter
-      ),
-    }))
-    .filter((section) => section.data.length > 0);
+  }, [activities, search, subjectFilter]);
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: colors.background }}>
-      <AppHeader
-        title="Study History"
-        subtitle="Review completed quizzes and reading sessions"
-      />
+    <AppShell
+      title="History"
+      subtitle="All your finished quizzes, lessons, and study timers"
+    >
+      <div className="space-y-5 fade-in min-w-0">
+        {/* Search & Filter */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-faint" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search your history…"
+              className="w-full min-w-0 rounded-lg border border-line bg-surface pl-9 pr-3 py-2 text-[14px] text-ink placeholder:text-faint focus:border-accent focus:outline-none"
+            />
+          </div>
 
-      <div className="max-w-[760px] w-full mx-auto flex-1">
-        {/* Filters */}
-        <div className="py-3">
-          <div className="flex gap-2 overflow-x-auto px-5 scrollbar-hide">
-            {FILTERS.map((filter) => {
-              const isSelected = filter.id === selectedFilter;
+          <div className="flex flex-wrap items-center gap-1.5">
+            {['All', ...SUBJECT_LIST.map((s) => s.key)].map((subj) => {
+              const active = subjectFilter === subj;
+              const label =
+                subj === 'Mathematics'
+                  ? 'Math'
+                  : subj === 'Computer Science'
+                  ? 'CS'
+                  : subj === 'Geography'
+                  ? 'Geo'
+                  : subj;
               return (
                 <button
-                  key={filter.id}
+                  key={subj}
                   type="button"
-                  onClick={() => setSelectedFilter(filter.id)}
-                  className="px-4 py-2 rounded-[20px] border text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                  style={{
-                    backgroundColor: isSelected ? colors.primary : colors.cardBackground,
-                    borderColor: isSelected ? colors.primary : colors.border,
-                    color: isSelected ? '#ffffff' : colors.text,
-                  }}
+                  onClick={() => setSubjectFilter(subj)}
+                  className={`rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-accent text-accent-ink'
+                      : 'border border-line bg-surface text-muted hover:text-ink'
+                  }`}
                 >
-                  {filter.label}
+                  {label}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Grouped Sections */}
-        <div className="px-5 pb-10">
-          {filteredSections.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16">
-              <div
-                className="w-[68px] h-[68px] rounded-[20px] flex items-center justify-center mb-4"
-                style={{ backgroundColor: colors.surface, color: colors.secondaryText }}
-              >
-                <Inbox size={36} />
-              </div>
-              <div className="text-[17px] font-bold mb-1" style={{ color: colors.text }}>
-                No Activities Found
-              </div>
-              <div
-                className="text-[13px] text-center max-w-[260px]"
-                style={{ color: colors.secondaryText }}
-              >
-                There are no recorded sessions for this filter category yet.
-              </div>
+        {/* History List (stacked cleanly on mobile!) */}
+        <div className="rounded-2xl border border-line bg-surface overflow-hidden">
+          {filtered.length === 0 ? (
+            <div className="px-6 py-14 text-center">
+              <p className="text-[15px] font-medium text-ink">Nothing found</p>
+              <p className="mt-1 text-[13.5px] text-muted">
+                Try clearing your search or finish a quiz or study timer.
+              </p>
             </div>
           ) : (
-            filteredSections.map((section) => (
-              <div key={section.date}>
-                <div className="py-2 mt-3 mb-1">
-                  <span
-                    className="text-[12px] font-bold uppercase tracking-[0.6px]"
-                    style={{ color: colors.secondaryText }}
-                  >
-                    {ValidationUtils.formatDateHeader(section.date)}
-                  </span>
-                </div>
-                {section.data.map((item) => {
-                  const subjectColor = getSubjectColor(item.type);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => navigate(`/inside/activity/${item.routeId}`)}
-                      className="w-full text-left flex items-center p-4 rounded-[16px] border mb-2.5 cursor-pointer transition-opacity hover:opacity-85"
-                      style={{
-                        backgroundColor: colors.cardBackground,
-                        borderColor: colors.border,
-                        boxShadow: '0 1px 4px rgba(0, 0, 0, 0.03)',
-                      }}
-                    >
-                      <div
-                        className="w-11 h-11 rounded-[12px] flex items-center justify-center mr-3.5 shrink-0"
-                        style={{ backgroundColor: subjectColor + '18', color: subjectColor }}
-                      >
-                        <GraduationCap size={20} />
-                      </div>
-                      <div className="flex-1 min-w-0 pr-2">
-                        <div
-                          className="text-[15px] font-bold truncate mb-1"
-                          style={{ color: colors.text }}
+            <div className="divide-y divide-line">
+              {filtered.map((act) => {
+                const kindMeta = getActivityKindMeta(act.kind);
+                const KindIcon = kindMeta.icon;
+                const hasReview = Boolean(act.review && act.review.length > 0);
+                const isExpanded = expandedId === act.id;
+                return (
+                  <div key={act.id} className="p-4 sm:px-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span
+                          className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${kindMeta.colorClass}`}
                         >
-                          {item.title}
-                        </div>
-                        <div className="flex items-center text-[12px]">
-                          <span className="font-semibold" style={{ color: subjectColor }}>
-                            {item.type}
-                          </span>
-                          <span className="mx-1.5" style={{ color: colors.secondaryText }}>
-                            •
-                          </span>
-                          <span style={{ color: colors.secondaryText }}>{item.duration}</span>
+                          <KindIcon className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-[14.5px] font-semibold text-ink">{act.title}</p>
+                          <p className="mt-0.5 text-[12.5px] text-muted">
+                            {kindMeta.label} · {act.subject} · {act.duration} · {act.date}
+                          </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {item.score && (
-                          <span
-                            className="px-2 py-1 rounded-[8px] text-[12px] font-bold"
-                            style={{ backgroundColor: colors.surface, color: colors.text }}
+
+                      <div className="flex items-center justify-between sm:justify-end gap-2.5 pl-12 sm:pl-0 shrink-0">
+                        <span className="font-mono text-[14px] font-semibold tabular-nums text-ink">
+                          {act.score}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {hasReview && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedId(isExpanded ? null : act.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-line bg-elevated px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-subtle transition-colors"
+                            >
+                              Answers
+                              {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => deleteActivity(act.id)}
+                            aria-label={`Delete ${act.title}`}
+                            className="rounded-lg border border-line bg-elevated p-1.5 text-faint hover:bg-rose-500/10 hover:text-rose-600 transition-colors"
                           >
-                            {item.score}
-                          </span>
-                        )}
-                        <ArrowRight size={16} color={colors.secondaryText} />
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-            ))
+                    </div>
+
+                    {hasReview && isExpanded && act.review && (
+                      <div className="mt-3.5 space-y-2.5 border-t border-line pt-3.5">
+                        {act.review.map((item, idx) => (
+                          <div key={idx} className="rounded-lg bg-elevated p-3 text-[13px] break-words">
+                            <p className="font-medium text-ink">
+                              {idx + 1}. {item.question}
+                            </p>
+                            <p className="mt-1 text-muted">
+                              Your answer:{' '}
+                              <span
+                                className={
+                                  item.isCorrect
+                                    ? 'font-medium text-emerald-600 dark:text-emerald-400'
+                                    : 'font-medium text-rose-600 dark:text-rose-400'
+                                }
+                              >
+                                {item.selectedOption}
+                              </span>
+                              {!item.isCorrect && (
+                                <span className="ml-2 text-ink">· Right answer: {item.correctOption}</span>
+                              )}
+                            </p>
+                            <p className="mt-1 text-[12.5px] text-faint">{item.explanation}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
-    </div>
+    </AppShell>
   );
-}
+};

@@ -1,642 +1,229 @@
-import React, { useState, useEffect } from 'react';
-import {
-  UserCircle,
-  Mail,
-  Lock,
-  Bell,
-  Volume2,
-  CloudOff,
-  Languages,
-  HelpCircle,
-  AlertCircle,
-  Info,
-  FileText,
-  Shield,
-  ChevronRight,
-  Check,
-  GraduationCap,
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { useTheme } from '../hooks/useTheme';
-import { AppHeader } from '../components/AppHeader';
-import { NoticeModal } from '../components/NoticeModal';
-import { StorageService } from '../services/storage';
+import React, { useState } from 'react';
+import { Bell, Download, Monitor, Moon, RotateCcw, Sun, Volume2 } from 'lucide-react';
+import { AppShell } from '@/components/AppShell';
+import { NoticeModal } from '@/components/NoticeModal';
+import { useStudy } from '@/context/StudyContext';
+import { StorageService, ThemePreference } from '@/services/storage';
+import { playFocusChime } from '@/utils/audio';
 
-const LANGUAGES = [
-  'English (US)',
-  'Spanish (Español)',
-  'French (Français)',
-  'German (Deutsch)',
-  'Mandarin (中文)',
-];
+export const SettingsPage: React.FC = () => {
+  const { settings, updateSettings, setTheme, setTimerPreset, resetAllData } = useStudy();
+  const [notice, setNotice] = useState<{
+    title: string;
+    message: string;
+    onConfirm?: () => void;
+    confirmLabel?: string;
+    destructive?: boolean;
+  } | null>(null);
 
-const SwitchControl: React.FC<{ checked: boolean; onChange: (val: boolean) => void }> = ({
-  checked,
-  onChange,
-}) => {
-  const { colors } = useTheme();
+  const handleExport = () => {
+    const payload = StorageService.exportPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `studymate-data-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleFocusDefault = (focus: number, brk: number) => {
+    updateSettings({ defaultFocusMinutes: focus, defaultBreakMinutes: brk });
+    setTimerPreset(focus, brk);
+  };
+
+  const themeOptions: Array<{ key: ThemePreference; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { key: 'light', label: 'Light', icon: Sun },
+    { key: 'dark', label: 'Dark', icon: Moon },
+    { key: 'system', label: 'System', icon: Monitor },
+  ];
+
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="w-11 h-6 rounded-full p-0.5 border-0 cursor-pointer transition-colors relative shrink-0"
-      style={{ backgroundColor: checked ? colors.primary : colors.border }}
+    <AppShell
+      title="Settings"
+      subtitle="Appearance, timer defaults, audio chimes, and local study data"
+      backTo="/inside/Home"
     >
-      <span
-        className="block w-5 h-5 rounded-full bg-white transition-transform"
-        style={{ transform: checked ? 'translateX(20px)' : 'translateX(0)' }}
-      />
-    </button>
-  );
-};
+      <div className="mx-auto max-w-3xl space-y-6 fade-in">
+        {/* Appearance */}
+        <section className="rounded-2xl border border-line bg-surface p-6 space-y-4">
+          <div>
+            <h2 className="font-display text-[19px] font-semibold text-ink">Appearance</h2>
+            <p className="text-[13px] text-muted">Choose your preferred reading surface theme</p>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            {themeOptions.map((opt) => {
+              const Icon = opt.icon;
+              const active = settings.theme === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setTheme(opt.key)}
+                  className={`flex items-center justify-center gap-2 rounded-lg border py-2.5 text-[13.5px] font-medium transition-colors ${
+                    active
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'border-line bg-elevated text-muted hover:text-ink'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-export default function SettingsPage() {
-  const navigate = useNavigate();
-  const { colors } = useTheme();
-
-  const [email, setEmail] = useState('alex@studymate.ai');
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [offlineSync, setOfflineSync] = useState(true);
-  const [selectedLanguage, setSelectedLanguage] = useState('English (US)');
-
-  const [modalType, setModalType] = useState<string | null>(null);
-  const [modalInput, setModalInput] = useState('');
-  const [modalInput2, setModalInput2] = useState('');
-  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
-
-  useEffect(() => {
-    StorageService.getSettings().then((s) => {
-      setNotificationsEnabled(s.notificationsEnabled);
-      setSoundEnabled(s.soundEnabled);
-      setOfflineSync(s.offlineSync);
-      setSelectedLanguage(s.language);
-    });
-    StorageService.getProfile().then((p) => {
-      if (p.email) setEmail(p.email);
-    });
-  }, []);
-
-  const openModal = (type: string) => {
-    setModalType(type);
-    setModalInput('');
-    setModalInput2('');
-  };
-
-  const closeModal = () => setModalType(null);
-
-  const handleModalSubmit = async () => {
-    if (modalType === 'email') {
-      if (!modalInput.includes('@')) {
-        setNotice({ title: 'Invalid Email', message: 'Please enter a valid email address.' });
-        return;
-      }
-      setEmail(modalInput.trim());
-      await StorageService.saveProfile({ email: modalInput.trim() });
-      setNotice({
-        title: 'Email Updated',
-        message: `Your account email has been updated to ${modalInput.trim()}.`,
-      });
-    } else if (modalType === 'password') {
-      if (modalInput.length < 6) {
-        setNotice({
-          title: 'Invalid Password',
-          message: 'Password must be at least 6 characters.',
-        });
-        return;
-      }
-      if (modalInput !== modalInput2) {
-        setNotice({ title: 'Mismatch', message: 'Passwords do not match.' });
-        return;
-      }
-      setNotice({
-        title: 'Password Changed',
-        message: 'Your password has been successfully updated.',
-      });
-    } else if (modalType === 'report') {
-      if (!modalInput.trim()) {
-        setNotice({
-          title: 'Empty Report',
-          message: 'Please describe the problem you encountered.',
-        });
-        return;
-      }
-      setNotice({
-        title: 'Report Received',
-        message: 'Thank you for your feedback! Our engineering team will review it.',
-      });
-    }
-    closeModal();
-  };
-
-  return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: colors.background }}>
-      <AppHeader title="Settings" subtitle="Preferences & App Configuration" />
-
-      <main className="flex-1 px-5 pt-4 pb-10">
-        <div className="max-w-[720px] w-full mx-auto flex flex-col gap-4">
-          {/* Account & Security */}
-          <div
-            className="rounded-[20px] border overflow-hidden"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <div
-              className="text-[14px] font-bold px-[18px] pt-4 pb-2 uppercase tracking-[0.6px]"
-              style={{ color: colors.text }}
-            >
-              Account &amp; Security
-            </div>
-
-            <button
-              type="button"
-              onClick={() => navigate('/inside/profile')}
-              className="w-full flex items-center justify-between px-[18px] py-3.5 bg-transparent border-0 cursor-pointer text-left"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <UserCircle size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Edit Profile Details
-              </span>
-              <ChevronRight size={18} color={colors.secondaryText} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openModal('email')}
-              className="w-full flex items-center justify-between px-[18px] py-3.5 bg-transparent border-0 cursor-pointer text-left"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <Mail size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Email Address
-              </span>
-              <span className="flex items-center gap-1.5 text-[13px]" style={{ color: colors.secondaryText }}>
-                {email}
-                <ChevronRight size={18} />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openModal('password')}
-              className="w-full flex items-center justify-between px-[18px] py-3.5 bg-transparent border-0 cursor-pointer text-left"
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <Lock size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Change Password
-              </span>
-              <ChevronRight size={18} color={colors.secondaryText} />
-            </button>
+        {/* Focus Timer Preferences */}
+        <section className="rounded-2xl border border-line bg-surface p-6 space-y-4">
+          <div>
+            <h2 className="font-display text-[19px] font-semibold text-ink">Focus Timer Defaults</h2>
+            <p className="text-[13px] text-muted">Pick your default Pomodoro sprint cadence</p>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            {[
+              { focus: 15, brk: 3, label: '15m / 3m' },
+              { focus: 25, brk: 5, label: '25m / 5m' },
+              { focus: 50, brk: 10, label: '50m / 10m' },
+            ].map((p) => {
+              const active =
+                settings.defaultFocusMinutes === p.focus && settings.defaultBreakMinutes === p.brk;
+              return (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => handleFocusDefault(p.focus, p.brk)}
+                  className={`rounded-lg border py-2.5 font-mono text-[13px] font-medium transition-colors ${
+                    active
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'border-line bg-elevated text-muted hover:text-ink'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Study Preferences */}
-          <div
-            className="rounded-[20px] border overflow-hidden"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <div
-              className="text-[14px] font-bold px-[18px] pt-4 pb-2 uppercase tracking-[0.6px]"
-              style={{ color: colors.text }}
-            >
-              Study Preferences
-            </div>
-
-            <div
-              className="flex items-center justify-between px-[18px] py-3.5"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <Bell size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Study Reminders
-              </span>
-              <SwitchControl
-                checked={notificationsEnabled}
-                onChange={(val) => {
-                  setNotificationsEnabled(val);
-                  StorageService.saveSettings({ notificationsEnabled: val });
-                }}
-              />
-            </div>
-
-            <div
-              className="flex items-center justify-between px-[18px] py-3.5"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <Volume2 size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Timer Chimes &amp; Sound
-              </span>
-              <SwitchControl
-                checked={soundEnabled}
-                onChange={(val) => {
-                  setSoundEnabled(val);
-                  StorageService.saveSettings({ soundEnabled: val });
-                }}
-              />
-            </div>
-
-            <div
-              className="flex items-center justify-between px-[18px] py-3.5"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <CloudOff size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Offline Sync Mode
-              </span>
-              <SwitchControl
-                checked={offlineSync}
-                onChange={(val) => {
-                  setOfflineSync(val);
-                  StorageService.saveSettings({ offlineSync: val });
-                }}
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => openModal('language')}
-              className="w-full flex items-center justify-between px-[18px] py-3.5 bg-transparent border-0 cursor-pointer text-left"
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <Languages size={22} color={colors.primary} className="mr-3 shrink-0" />
-                App Language
-              </span>
-              <span className="flex items-center gap-1.5 text-[13px]" style={{ color: colors.secondaryText }}>
-                {selectedLanguage}
-                <ChevronRight size={18} />
-              </span>
-            </button>
-          </div>
-
-          {/* Help & Support */}
-          <div
-            className="rounded-[20px] border overflow-hidden"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <div
-              className="text-[14px] font-bold px-[18px] pt-4 pb-2 uppercase tracking-[0.6px]"
-              style={{ color: colors.text }}
-            >
-              Help &amp; Support
-            </div>
-
-            <button
-              type="button"
-              onClick={() => openModal('help')}
-              className="w-full flex items-center justify-between px-[18px] py-3.5 bg-transparent border-0 cursor-pointer text-left"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <HelpCircle size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Help Center &amp; FAQ
-              </span>
-              <ChevronRight size={18} color={colors.secondaryText} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openModal('report')}
-              className="w-full flex items-center justify-between px-[18px] py-3.5 bg-transparent border-0 cursor-pointer text-left"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <AlertCircle size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Report a Problem
-              </span>
-              <ChevronRight size={18} color={colors.secondaryText} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openModal('about')}
-              className="w-full flex items-center justify-between px-[18px] py-3.5 bg-transparent border-0 cursor-pointer text-left"
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <Info size={22} color={colors.primary} className="mr-3 shrink-0" />
-                About StudyMate
-              </span>
-              <ChevronRight size={18} color={colors.secondaryText} />
-            </button>
-          </div>
-
-          {/* Legal */}
-          <div
-            className="rounded-[20px] border overflow-hidden"
-            style={{
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.border,
-              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-            }}
-          >
-            <div
-              className="text-[14px] font-bold px-[18px] pt-4 pb-2 uppercase tracking-[0.6px]"
-              style={{ color: colors.text }}
-            >
-              Legal
-            </div>
-
-            <button
-              type="button"
-              onClick={() => openModal('terms')}
-              className="w-full flex items-center justify-between px-[18px] py-3.5 bg-transparent border-0 cursor-pointer text-left"
-              style={{ borderBottom: `1px solid ${colors.border}` }}
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <FileText size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Terms of Service
-              </span>
-              <ChevronRight size={18} color={colors.secondaryText} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openModal('privacy')}
-              className="w-full flex items-center justify-between px-[18px] py-3.5 bg-transparent border-0 cursor-pointer text-left"
-            >
-              <span className="flex items-center flex-1 text-[15px] font-medium" style={{ color: colors.text }}>
-                <Shield size={22} color={colors.primary} className="mr-3 shrink-0" />
-                Privacy Policy
-              </span>
-              <ChevronRight size={18} color={colors.secondaryText} />
-            </button>
-          </div>
-
-          <p className="text-center text-[12px] mt-2 mb-5" style={{ color: colors.secondaryText }}>
-            StudyMate AI v1.0.0 • Production Build 2026
-          </p>
-        </div>
-      </main>
-
-      {/* Dynamic Modals */}
-      {modalType && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-6"
-          style={{ backgroundColor: colors.overlay }}
-        >
-          <div
-            className="max-w-[440px] w-full rounded-[20px] border p-6"
-            style={{ backgroundColor: colors.cardBackground, borderColor: colors.border }}
-          >
-            {modalType === 'email' && (
-              <>
-                <h3 className="text-[18px] font-bold m-0 mb-1" style={{ color: colors.text }}>
-                  Update Email Address
-                </h3>
-                <p className="text-[13px] m-0 mb-4" style={{ color: colors.secondaryText }}>
-                  Enter the new email address for notifications and account recovery.
-                </p>
-                <input
-                  type="email"
-                  placeholder="newemail@example.com"
-                  value={modalInput}
-                  onChange={(e) => setModalInput(e.target.value)}
-                  className="w-full h-12 rounded-[10px] border px-3.5 text-[14px] mb-3 outline-none"
-                  style={{ backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }}
-                />
-                <div className="flex justify-end gap-2.5 mt-2">
-                  <button
-                    type="button"
-                    onClick={closeModal}
-                    className="px-4 py-2.5 rounded-[10px] border text-[14px] font-semibold bg-transparent cursor-pointer"
-                    style={{ borderColor: colors.border, color: colors.text }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleModalSubmit}
-                    className="px-5 py-2.5 rounded-[10px] border-0 text-[14px] font-semibold text-white cursor-pointer"
-                    style={{ backgroundColor: colors.primary }}
-                  >
-                    Save Email
-                  </button>
+          <div className="divide-y divide-line pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+              <div className="flex min-w-0 items-center gap-3">
+                <Volume2 className="h-4 w-4 text-muted shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-ink">Timer sound</p>
+                  <p className="text-[12.5px] text-muted">Play a soft chime when time is up</p>
                 </div>
-              </>
-            )}
-
-            {modalType === 'password' && (
-              <>
-                <h3 className="text-[18px] font-bold m-0 mb-1" style={{ color: colors.text }}>
-                  Change Password
-                </h3>
-                <p className="text-[13px] m-0 mb-4" style={{ color: colors.secondaryText }}>
-                  Choose a new strong password (at least 6 characters).
-                </p>
-                <input
-                  type="password"
-                  placeholder="New password"
-                  value={modalInput}
-                  onChange={(e) => setModalInput(e.target.value)}
-                  className="w-full h-12 rounded-[10px] border px-3.5 text-[14px] mb-3 outline-none"
-                  style={{ backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }}
-                />
-                <input
-                  type="password"
-                  placeholder="Confirm new password"
-                  value={modalInput2}
-                  onChange={(e) => setModalInput2(e.target.value)}
-                  className="w-full h-12 rounded-[10px] border px-3.5 text-[14px] mb-3 outline-none"
-                  style={{ backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }}
-                />
-                <div className="flex justify-end gap-2.5 mt-2">
-                  <button
-                    type="button"
-                    onClick={closeModal}
-                    className="px-4 py-2.5 rounded-[10px] border text-[14px] font-semibold bg-transparent cursor-pointer"
-                    style={{ borderColor: colors.border, color: colors.text }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleModalSubmit}
-                    className="px-5 py-2.5 rounded-[10px] border-0 text-[14px] font-semibold text-white cursor-pointer"
-                    style={{ backgroundColor: colors.primary }}
-                  >
-                    Update Password
-                  </button>
-                </div>
-              </>
-            )}
-
-            {modalType === 'language' && (
-              <>
-                <h3 className="text-[18px] font-bold m-0 mb-1" style={{ color: colors.text }}>
-                  Select Language
-                </h3>
-                <div className="flex flex-col gap-2 my-3.5">
-                  {LANGUAGES.map((lang) => (
-                    <button
-                      key={lang}
-                      type="button"
-                      onClick={() => {
-                        setSelectedLanguage(lang);
-                        StorageService.saveSettings({ language: lang });
-                        closeModal();
-                      }}
-                      className="flex justify-between items-center p-3.5 rounded-[12px] border text-[14px] font-semibold cursor-pointer"
-                      style={{
-                        backgroundColor: selectedLanguage === lang ? colors.primaryLight : colors.surface,
-                        borderColor: selectedLanguage === lang ? colors.primary : colors.border,
-                        color: selectedLanguage === lang ? colors.primary : colors.text,
-                      }}
-                    >
-                      {lang}
-                      {selectedLanguage === lang && <Check size={18} color={colors.primary} />}
-                    </button>
-                  ))}
-                </div>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={closeModal}
-                  className="w-full px-4 py-2.5 rounded-[10px] border text-[14px] font-semibold bg-transparent cursor-pointer"
-                  style={{ borderColor: colors.border, color: colors.text }}
+                  onClick={() => playFocusChime('focus')}
+                  className="rounded-md border border-line bg-elevated px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-subtle transition-colors"
                 >
-                  Close
+                  Test
                 </button>
-              </>
-            )}
-
-            {modalType === 'help' && (
-              <>
-                <h3 className="text-[18px] font-bold m-0 mb-3" style={{ color: colors.text }}>
-                  Help Center &amp; FAQ
-                </h3>
-                <div className="max-h-[280px] overflow-y-auto mb-4 text-[13px] leading-[18px]">
-                  <div className="font-bold mb-0.5" style={{ color: colors.text }}>
-                    How does StudyMate AI work?
-                  </div>
-                  <p className="m-0 mb-3" style={{ color: colors.secondaryText }}>
-                    StudyMate combines smart Pomodoro timers, subject analytics, and AI tutoring
-                    for STEM subjects.
-                  </p>
-                  <div className="font-bold mb-0.5" style={{ color: colors.text }}>
-                    Does it work offline?
-                  </div>
-                  <p className="m-0" style={{ color: colors.secondaryText }}>
-                    Yes! All quiz engines, progress metrics, and the built-in study tutor operate
-                    without an external connection.
-                  </p>
-                </div>
                 <button
                   type="button"
-                  onClick={closeModal}
-                  className="w-full px-5 py-2.5 rounded-[10px] border-0 text-[14px] font-semibold text-white cursor-pointer"
-                  style={{ backgroundColor: colors.primary }}
+                  role="switch"
+                  aria-label="Toggle timer sound"
+                  aria-checked={settings.soundEnabled}
+                  onClick={() => updateSettings({ soundEnabled: !settings.soundEnabled })}
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                    settings.soundEnabled ? 'bg-accent' : 'bg-line-strong'
+                  }`}
                 >
-                  Got It
+                  <span
+                    className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                      settings.soundEnabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
                 </button>
-              </>
-            )}
+              </div>
+            </div>
 
-            {modalType === 'report' && (
-              <>
-                <h3 className="text-[18px] font-bold m-0 mb-1" style={{ color: colors.text }}>
-                  Report an Issue
-                </h3>
-                <p className="text-[13px] m-0 mb-4" style={{ color: colors.secondaryText }}>
-                  Describe the error, bug, or feature request.
-                </p>
-                <textarea
-                  rows={4}
-                  placeholder="Describe what happened..."
-                  value={modalInput}
-                  onChange={(e) => setModalInput(e.target.value)}
-                  className="w-full min-h-[90px] rounded-[10px] border p-3 text-[14px] mb-4 outline-none resize-y"
-                  style={{ backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }}
+            <div className="flex items-center justify-between gap-3 py-3.5">
+              <div className="flex min-w-0 items-center gap-3">
+                <Bell className="h-4 w-4 text-muted shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-ink">Finish notices</p>
+                  <p className="text-[12.5px] text-muted">Show a message when your study block finishes</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-label="Toggle finish notices"
+                aria-checked={settings.notificationsEnabled}
+                onClick={() => updateSettings({ notificationsEnabled: !settings.notificationsEnabled })}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                  settings.notificationsEnabled ? 'bg-accent' : 'bg-line-strong'
+                }`}
+              >
+                <span
+                  className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                    settings.notificationsEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
                 />
-                <div className="flex justify-end gap-2.5">
-                  <button
-                    type="button"
-                    onClick={closeModal}
-                    className="px-4 py-2.5 rounded-[10px] border text-[14px] font-semibold bg-transparent cursor-pointer"
-                    style={{ borderColor: colors.border, color: colors.text }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleModalSubmit}
-                    className="px-5 py-2.5 rounded-[10px] border-0 text-[14px] font-semibold text-white cursor-pointer"
-                    style={{ backgroundColor: colors.primary }}
-                  >
-                    Submit Report
-                  </button>
-                </div>
-              </>
-            )}
-
-            {modalType === 'about' && (
-              <>
-                <div className="flex flex-col items-center mb-4">
-                  <GraduationCap size={48} color={colors.primary} />
-                  <h3 className="text-[18px] font-bold mt-2 m-0" style={{ color: colors.text }}>
-                    StudyMate AI
-                  </h3>
-                  <p className="text-[13px] text-center m-0 mt-1" style={{ color: colors.secondaryText }}>
-                    Your Personal AI-Powered Learning Companion
-                  </p>
-                </div>
-                <p className="text-[14px] leading-[22px] text-center m-0 mb-4" style={{ color: colors.secondaryText }}>
-                  StudyMate is an intelligent learning ecosystem designed to streamline STEM
-                  coursework through interactive assessments, focus tracking, and generative
-                  tutoring.
-                </p>
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="w-full px-5 py-2.5 rounded-[10px] border-0 text-[14px] font-semibold text-white cursor-pointer"
-                  style={{ backgroundColor: colors.primary }}
-                >
-                  Close
-                </button>
-              </>
-            )}
-
-            {(modalType === 'terms' || modalType === 'privacy') && (
-              <>
-                <h3 className="text-[18px] font-bold m-0 mb-3" style={{ color: colors.text }}>
-                  {modalType === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
-                </h3>
-                <p className="text-[13px] leading-5 m-0 mb-4" style={{ color: colors.secondaryText }}>
-                  {modalType === 'terms'
-                    ? 'By using StudyMate AI, you agree to utilize the platform for legitimate educational study purposes. All quizzes and content are curated for academic practice. User progress data is stored locally and securely.'
-                    : 'StudyMate values your privacy. Your personal information, academic records, and study notes are kept confidential. We do not sell your personal data or share user study history with third-party advertisers.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="w-full px-5 py-2.5 rounded-[10px] border-0 text-[14px] font-semibold text-white cursor-pointer"
-                  style={{ backgroundColor: colors.primary }}
-                >
-                  Close
-                </button>
-              </>
-            )}
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        </section>
+
+        {/* Data & Storage */}
+        <section className="rounded-2xl border border-line bg-surface p-6 space-y-4">
+          <div>
+            <h2 className="font-display text-[19px] font-semibold text-ink">Data & Backup</h2>
+            <p className="text-[13px] text-muted">
+              Your sessions, syllabus progress, quiz reviews, and tutor conversations are stored locally in your browser.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={handleExport}
+              className="inline-flex items-center gap-2 rounded-lg border border-line bg-elevated px-4 py-2.5 text-[13.5px] font-medium text-ink hover:bg-subtle transition-colors"
+            >
+              <Download className="h-4 w-4" />
+              Export study JSON
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setNotice({
+                  title: 'Reset to sample workspace?',
+                  message:
+                    'This replaces your local sessions, focus logs, chat threads, and syllabus ticks with the clean sample dataset.',
+                  confirmLabel: 'Reset data',
+                  destructive: true,
+                  onConfirm: () => {
+                    resetAllData();
+                    setNotice({
+                      title: 'Workspace reset',
+                      message: 'Sample study records have been restored.',
+                    });
+                  },
+                })
+              }
+              className="inline-flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/5 px-4 py-2.5 text-[13.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Reset workspace data
+            </button>
+          </div>
+        </section>
+      </div>
 
       <NoticeModal
-        open={Boolean(notice)}
+        visible={Boolean(notice)}
         title={notice?.title || ''}
         message={notice?.message || ''}
         onClose={() => setNotice(null)}
+        onConfirm={notice?.onConfirm}
+        confirmLabel={notice?.confirmLabel}
+        destructive={notice?.destructive}
       />
-    </div>
+    </AppShell>
   );
-}
+};

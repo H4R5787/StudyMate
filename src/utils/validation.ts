@@ -80,3 +80,6 @@ export const ValidationUtils = {
     });
   },
 };
+
+export const formatDuration = ValidationUtils.formatDuration;
+export const formatSeconds = ValidationUtils.formatSeconds;

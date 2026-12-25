@@ -1,259 +1,284 @@
 import React, { useState } from 'react';
-import {
-  CheckCircle2,
-  Circle,
-  ChevronDown,
-  ChevronUp,
-  Calculator,
-  Sparkles,
-  ArrowRight,
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { Colors } from '../../../constants/theme';
-import { useTheme } from '../../../hooks/useTheme';
-import { AppHeader } from '../../../components/AppHeader';
-import { StorageService } from '../../../services/storage';
+import { Link } from 'react-router-dom';
+import { Check, ChevronDown, ChevronUp, MessageSquareText } from 'lucide-react';
+import { AppShell } from '@/components/AppShell';
+import { useStudy } from '@/context/StudyContext';
+import { PHYSICS_CHAPTER_SECTIONS } from '@/services/studyData';
 
-const CHAPTER_DATA = {
-  title: 'Chapter 2: Classical Mechanics',
-  course: 'Physics • Dynamics & Conservation Laws',
-  sections: [
-    {
-      id: '2.1',
-      title: "Newton's Laws of Motion",
-      content: [
-        'First Law (Inertia): An object remains in its state of rest or uniform motion in a straight line unless acted upon by a net external resultant force.',
-        'Second Law (Momentum & Force): The rate of change of momentum is directly proportional to the applied force: F = ma.',
-        'Third Law (Action & Reaction): To every action force, there is an equal and opposite reaction force occurring simultaneously on different bodies.',
-      ],
-      equations: [
-        { formula: 'F_net = m · a', desc: 'Net force equals mass times acceleration' },
-        { formula: 'p = m · v', desc: 'Linear momentum equals mass times velocity' },
-      ],
-    },
-    {
-      id: '2.2',
-      title: 'Work, Kinetic Energy & Work-Energy Theorem',
-      content: [
-        'Work is defined as force multiplied by displacement in the direction of the force: W = F · d · cos(θ).',
-        'Kinetic Energy (KE) represents the energy possessed by an object due to its motion: KE = ½mv².',
-        'Work-Energy Theorem: The net work done by all forces equals the change in kinetic energy: W_net = ΔKE.',
-      ],
-      equations: [
-        { formula: 'W = F · d · cos(θ)', desc: 'Work done by constant force' },
-        { formula: 'KE = ½ · m · v²', desc: 'Translational kinetic energy' },
-        { formula: 'PE = m · g · h', desc: 'Gravitational potential energy near Earth' },
-      ],
-    },
-    {
-      id: '2.3',
-      title: 'Conservation Laws & Collisions',
-      content: [
-        'Conservation of Mechanical Energy: In an isolated system with conservative forces, E_total = KE + PE remains constant.',
-        'Conservation of Linear Momentum: In any closed collision where no net external force acts, total initial momentum equals total final momentum.',
-        'Elastic vs Inelastic: Kinetic energy is conserved in perfectly elastic collisions, whereas energy is converted into heat or sound in inelastic collisions.',
-      ],
-      equations: [
-        { formula: 'E_initial = E_final', desc: 'Total mechanical energy conservation' },
-        { formula: "m₁v₁ + m₂v₂ = m₁v₁' + m₂v₂'", desc: '1D collision momentum conservation' },
-      ],
-    },
-  ],
-};
+export const PhysicsChapterPage: React.FC = () => {
+  const { completedPhysicsSections, togglePhysicsSection, logActivity } = useStudy();
+  const [openId, setOpenId] = useState<string>('2.1');
 
-export default function PhysicsChapterPage() {
-  const navigate = useNavigate();
-  const { colors } = useTheme();
-  const [completedSections, setCompletedSections] = useState<Set<string>>(new Set(['2.1']));
-  const [expandedSection, setExpandedSection] = useState<string>('2.1');
-  const totalSections = CHAPTER_DATA.sections.length;
-  const progressPct = (completedSections.size / totalSections) * 100;
+  // Interactive Classical Mechanics lab state
+  const [mass, setMass] = useState(4);
+  const [force, setForce] = useState(20);
+  const [velocity, setVelocity] = useState(6);
+  const [height, setHeight] = useState(5);
 
-  const toggleComplete = (id: string) => {
-    setCompletedSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-        if (next.size === totalSections) {
-          StorageService.saveActivity({
-            routeId: '2',
-            title: 'Physics Mechanics: Chapter 2',
-            subject: 'Physics',
-            duration: '35 mins',
-            date: 'Today',
-            score: '100%',
-          }).catch((e) => console.warn('Failed saving activity:', e));
-        }
-      }
-      return next;
-    });
+  const accel = (force / mass).toFixed(2);
+  const kinetic = (0.5 * mass * velocity * velocity).toFixed(1);
+  const potential = (mass * 9.81 * height).toFixed(1);
+  const totalEnergy = (0.5 * mass * velocity * velocity + mass * 9.81 * height).toFixed(1);
+
+  const completedCount = PHYSICS_CHAPTER_SECTIONS.filter((s) =>
+    completedPhysicsSections.includes(s.id)
+  ).length;
+  const pct = Math.round((completedCount / PHYSICS_CHAPTER_SECTIONS.length) * 100);
+
+  const handleToggle = (id: string, title: string) => {
+    const alreadyDone = completedPhysicsSections.includes(id);
+    togglePhysicsSection(id);
+    if (!alreadyDone) {
+      logActivity({
+        routeId: '2',
+        title: `Classical Mechanics · Section ${id} (${title})`,
+        subject: 'Physics',
+        duration: '5m',
+        minutes: 5,
+        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        score: 'Completed',
+        numericScore: 100,
+        kind: 'chapter',
+      });
+    }
   };
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: colors.background }}>
-      <AppHeader title={CHAPTER_DATA.title} subtitle={CHAPTER_DATA.course} />
-
-      <div
-        className="px-5 py-3.5 border-b"
-        style={{ backgroundColor: colors.cardBackground, borderBottomColor: colors.border }}
-      >
-        <div className="max-w-[720px] w-full mx-auto">
-          <div className="flex justify-between items-center mb-2">
-            <span className="text-[13px] font-bold" style={{ color: colors.text }}>
-              Chapter Progress
-            </span>
-            <span className="text-[13px] font-bold" style={{ color: colors.primary }}>
-              {completedSections.size} of {totalSections} completed
-            </span>
+    <AppShell
+      title="Classical Mechanics"
+      subtitle="Chapter 2 · Interactive physics reader and parameter sandbox"
+      backTo="/inside/progress/Physics"
+    >
+      <div className="grid gap-8 lg:grid-cols-12 fade-in">
+        {/* Chapter Sections Column */}
+        <div className="lg:col-span-7 space-y-5">
+          <div className="flex items-center justify-between border-b border-line pb-4">
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-faint">
+                Reading progress
+              </p>
+              <p className="mt-0.5 text-[14.5px] font-medium text-ink">
+                {completedCount} of {PHYSICS_CHAPTER_SECTIONS.length} sections completed
+              </p>
+            </div>
+            <span className="font-mono text-[22px] font-semibold tabular-nums text-ink">{pct}%</span>
           </div>
-          <div
-            className="h-1.5 rounded-[3px] overflow-hidden"
-            style={{ backgroundColor: colors.surface }}
-          >
-            <div
-              className="h-full rounded-[3px] transition-all duration-300"
-              style={{ width: `${progressPct}%`, backgroundColor: colors.primary }}
-            />
-          </div>
-        </div>
-      </div>
 
-      <main className="flex-1 px-5 pt-4 pb-10">
-        <div className="max-w-[720px] w-full mx-auto flex flex-col gap-4">
-          {CHAPTER_DATA.sections.map((section) => {
-            const isExpanded = expandedSection === section.id;
-            const isCompleted = completedSections.has(section.id);
-            return (
-              <div
-                key={section.id}
-                className="rounded-[18px] border-[1.5px] overflow-hidden"
-                style={{
-                  backgroundColor: colors.cardBackground,
-                  borderColor: isCompleted ? Colors.light.success : colors.border,
-                  boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setExpandedSection((prev) => (prev === section.id ? '' : section.id))}
-                  className="w-full flex items-center justify-between p-[18px] bg-transparent border-0 cursor-pointer text-left"
+          <div className="space-y-3">
+            {PHYSICS_CHAPTER_SECTIONS.map((sec) => {
+              const isOpen = openId === sec.id;
+              const isDone = completedPhysicsSections.includes(sec.id);
+
+              return (
+                <article
+                  key={sec.id}
+                  className="overflow-hidden rounded-2xl border border-line bg-surface transition-colors min-w-0"
                 >
-                  <div className="flex items-center flex-1 mr-2.5">
-                    <span className="mr-2.5 shrink-0">
-                      {isCompleted ? (
-                        <CheckCircle2 size={22} color={Colors.light.success} />
-                      ) : (
-                        <Circle size={22} color={colors.secondaryText} />
-                      )}
-                    </span>
-                    <span className="text-[16px] font-bold" style={{ color: colors.text }}>
-                      {section.id}. {section.title}
-                    </span>
-                  </div>
-                  {isExpanded ? (
-                    <ChevronUp size={20} color={colors.secondaryText} />
-                  ) : (
-                    <ChevronDown size={20} color={colors.secondaryText} />
-                  )}
-                </button>
-
-                {isExpanded && (
-                  <div className="px-[18px] pb-[18px]">
-                    <div className="flex flex-col gap-2.5 mb-4">
-                      {section.content.map((p, idx) => (
-                        <div key={idx} className="flex items-start">
-                          <span
-                            className="text-[18px] mr-2 leading-[22px]"
-                            style={{ color: colors.primary }}
-                          >
-                            •
-                          </span>
-                          <span className="flex-1 text-[14px] leading-[22px]" style={{ color: colors.text }}>
-                            {p}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div
-                      className="rounded-[14px] border p-3.5 mb-4 flex flex-col gap-2.5"
-                      style={{ backgroundColor: colors.surface, borderColor: colors.border }}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <Calculator size={16} color={colors.primary} />
-                        <span
-                          className="text-[13px] font-bold uppercase tracking-[0.5px]"
-                          style={{ color: colors.primary }}
-                        >
-                          Key Formulas
-                        </span>
-                      </div>
-                      {section.equations.map((eq, idx) => (
-                        <div
-                          key={idx}
-                          className="pl-2.5"
-                          style={{ borderLeft: '3px solid #4361ee' }}
-                        >
-                          <div
-                            className="text-[15px] font-bold font-mono mb-0.5"
-                            style={{ color: colors.text }}
-                          >
-                            {eq.formula}
-                          </div>
-                          <div className="text-[12px]" style={{ color: colors.secondaryText }}>
-                            {eq.desc}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
+                  <div className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-5 py-4">
                     <button
                       type="button"
-                      onClick={() => toggleComplete(section.id)}
-                      className="w-full h-12 rounded-[12px] border flex items-center justify-center gap-2 text-[14px] font-bold cursor-pointer transition-opacity hover:opacity-90"
-                      style={{
-                        backgroundColor: isCompleted
-                          ? 'rgba(16, 185, 129, 0.12)'
-                          : colors.primary,
-                        borderColor: isCompleted ? Colors.light.success : colors.primary,
-                        color: isCompleted ? Colors.light.success : '#ffffff',
-                      }}
+                      onClick={() => setOpenId(isOpen ? '' : sec.id)}
+                      className="flex min-w-0 flex-1 items-start sm:items-center gap-2.5 sm:gap-3 text-left"
                     >
-                      <CheckCircle2 size={18} />
-                      {isCompleted ? 'Marked as Understood ✓' : 'Mark Section as Understood'}
+                      <span className="mt-0.5 sm:mt-0 font-mono text-[13px] font-semibold text-accent shrink-0">
+                        {sec.number}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h2 className="break-words font-display text-[17px] sm:text-[19px] font-semibold leading-snug text-ink">
+                          {sec.title}
+                        </h2>
+                        <p className="mt-0.5 text-[12.5px] sm:text-[13px] text-muted line-clamp-2 sm:line-clamp-none">
+                          {sec.summary}
+                        </p>
+                      </div>
                     </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
 
-          <button
-            type="button"
-            onClick={() => navigate('/inside/ai-pages')}
-            className="w-full text-left flex items-center p-4 rounded-[18px] border gap-3.5 mt-2 cursor-pointer transition-opacity hover:opacity-85"
-            style={{ backgroundColor: colors.cardBackground, borderColor: colors.border }}
-          >
-            <div
-              className="w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0"
-              style={{ backgroundColor: colors.primaryLight, color: colors.primary }}
-            >
-              <Sparkles size={22} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[15px] font-bold mb-0.5" style={{ color: colors.text }}>
-                Need Concept Clarification?
-              </div>
-              <div className="text-[12px] leading-4" style={{ color: colors.secondaryText }}>
-                Ask StudyMate AI to explain any physics equation in plain language.
-              </div>
-            </div>
-            <ArrowRight size={18} color={colors.primary} className="shrink-0" />
-          </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggle(sec.id, sec.title)}
+                        aria-label={isDone ? 'Mark unread' : 'Mark complete'}
+                        className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors ${
+                          isDone
+                            ? 'border-accent bg-accent text-accent-ink'
+                            : 'border-line-strong hover:border-accent text-transparent'
+                        }`}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(isOpen ? '' : sec.id)}
+                        aria-label={isOpen ? 'Collapse section' : 'Expand section'}
+                        className="rounded-md p-1 text-muted hover:bg-subtle hover:text-ink"
+                      >
+                        {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {isOpen && (
+                    <div className="border-t border-line px-5 py-5 space-y-4">
+                      {sec.formula && (
+                        <div className="rounded-xl border border-line bg-elevated px-4 py-3.5">
+                          <p className="font-mono text-[18px] font-semibold text-ink">
+                            {sec.formula.expression}
+                          </p>
+                          <p className="mt-1 text-[12.5px] text-muted">{sec.formula.legend}</p>
+                        </div>
+                      )}
+
+                      <div className="space-y-3 text-[14.5px] leading-[1.68] text-ink/90">
+                        {sec.content.map((para, i) => (
+                          <p key={i}>{para}</p>
+                        ))}
+                      </div>
+
+                      <div className="rounded-xl bg-accent-soft px-4 py-3 text-[13.5px] leading-relaxed text-ink">
+                        <span className="font-semibold text-accent">Key takeaway: </span>
+                        {sec.takeaway}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <Link
+                          to={`/inside/ai-pages?subject=Physics&prompt=${encodeURIComponent(
+                            `Explain ${sec.title} with a real-world worked problem`
+                          )}`}
+                          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-accent hover:text-accent-hover"
+                        >
+                          <MessageSquareText className="h-4 w-4" />
+                          Ask AI Tutor about {sec.number}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleToggle(sec.id, sec.title)}
+                          className={`rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                            isDone
+                              ? 'border border-line bg-elevated text-ink hover:bg-subtle'
+                              : 'bg-accent text-accent-ink hover:bg-accent-hover'
+                          }`}
+                        >
+                          {isDone ? 'Completed' : 'Mark section complete'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
         </div>
-      </main>
-    </div>
+
+        {/* Live Formula Calculator */}
+        <aside className="lg:col-span-5 min-w-0">
+          <div className="lg:sticky lg:top-24 rounded-2xl border border-line bg-surface p-5 sm:p-6 space-y-5">
+            <div>
+              <p className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-accent">
+                Live Tool
+              </p>
+              <h2 className="mt-1 font-display text-[20px] sm:text-[21px] font-semibold text-ink">
+                Formula Calculator
+              </h2>
+              <p className="mt-1 text-[13px] text-muted">
+                Move the sliders to see acceleration and energy update right away.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <label className="block space-y-1.5">
+                <div className="flex justify-between text-[13px]">
+                  <span className="font-medium text-ink">Mass (m)</span>
+                  <span className="font-mono tabular-nums text-muted">{mass} kg</span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={25}
+                  step={0.5}
+                  value={mass}
+                  onChange={(e) => setMass(Number(e.target.value))}
+                  className="studio-range w-full"
+                />
+              </label>
+
+              <label className="block space-y-1.5">
+                <div className="flex justify-between text-[13px]">
+                  <span className="font-medium text-ink">Net Force (F)</span>
+                  <span className="font-mono tabular-nums text-muted">{force} N</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={force}
+                  onChange={(e) => setForce(Number(e.target.value))}
+                  className="studio-range w-full"
+                />
+              </label>
+
+              <label className="block space-y-1.5">
+                <div className="flex justify-between text-[13px]">
+                  <span className="font-medium text-ink">Velocity (v)</span>
+                  <span className="font-mono tabular-nums text-muted">{velocity} m/s</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={20}
+                  step={0.5}
+                  value={velocity}
+                  onChange={(e) => setVelocity(Number(e.target.value))}
+                  className="studio-range w-full"
+                />
+              </label>
+
+              <label className="block space-y-1.5">
+                <div className="flex justify-between text-[13px]">
+                  <span className="font-medium text-ink">Height (h)</span>
+                  <span className="font-mono tabular-nums text-muted">{height} m</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={30}
+                  step={0.5}
+                  value={height}
+                  onChange={(e) => setHeight(Number(e.target.value))}
+                  className="studio-range w-full"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 border-t border-line pt-5">
+              <div>
+                <p className="text-[12px] text-faint">Acceleration (F/m)</p>
+                <p className="mt-0.5 font-mono text-[22px] font-semibold tabular-nums text-ink">
+                  {accel} <span className="text-[12px] font-normal text-muted">m/s²</span>
+                </p>
+              </div>
+              <div>
+                <p className="text-[12px] text-faint">Total Energy</p>
+                <p className="mt-0.5 font-mono text-[22px] font-semibold tabular-nums text-ink">
+                  {totalEnergy} <span className="text-[12px] font-normal text-muted">J</span>
+                </p>
+              </div>
+              <div>
+                <p className="text-[12px] text-faint">Kinetic (½mv²)</p>
+                <p className="mt-0.5 font-mono text-[16px] font-medium tabular-nums text-accent">
+                  {kinetic} J
+                </p>
+              </div>
+              <div>
+                <p className="text-[12px] text-faint">Potential (mgh)</p>
+                <p className="mt-0.5 font-mono text-[16px] font-medium tabular-nums text-amber-700 dark:text-amber-400">
+                  {potential} J
+                </p>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </AppShell>
   );
-}
+};
